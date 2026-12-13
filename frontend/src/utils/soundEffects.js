@@ -199,6 +199,32 @@ export const playLineClearSound = (isTetris = false, enabled = true) => {
   }
 };
 
+export const playHardDropSound = (enabled = true) => {
+  if (!enabled) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(65, now + 0.09);
+
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.11);
+  } catch (e) {
+    console.debug("Audio error:", e);
+  }
+};
+
 export const playGameOverSound = (enabled = true) => {
   if (!enabled) return;
   try {
