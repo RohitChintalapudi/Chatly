@@ -3,6 +3,7 @@ import { useGamesStore } from "../../store/useGamesStore";
 import { GameSelector } from "./GameSelector";
 import { FlappyBird } from "./FlappyBird";
 import { Snake } from "./Snake";
+import { Tetris } from "./Tetris";
 
 export const GamesSection = ({ onClose, showClose = false }) => {
   const { activeGame, setActiveGame } = useGamesStore();
@@ -23,6 +24,9 @@ export const GamesSection = ({ onClose, showClose = false }) => {
       )}
       {activeGame === "snake" && (
         <Snake onBack={handleBackToMenu} />
+      )}
+      {activeGame === "tetris" && (
+        <Tetris onBack={handleBackToMenu} />
       )}
     </div>
   );
