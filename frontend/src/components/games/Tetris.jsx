@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { GameHeader } from "./GameHeader";
 import { GameOverScreen } from "./GameOverScreen";
 import { useGamesStore } from "../../store/useGamesStore";
