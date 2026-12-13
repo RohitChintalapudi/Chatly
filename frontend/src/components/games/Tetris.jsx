@@ -537,14 +537,14 @@ export const Tetris = ({ onBack }) => {
         onBack={onBack}
       />
 
-      <div className="flex-1 flex flex-col md:flex-row items-center justify-center gap-4 p-3 sm:p-5 overflow-y-auto relative">
+      <div className="flex-1 flex flex-col md:flex-row items-center justify-center gap-5 lg:gap-8 p-3 sm:p-6 overflow-y-auto relative">
         {/* Main Tetris Board */}
-        <div className="relative rounded-2xl border-3 border-[var(--line)] shadow-[6px_6px_0px_0px_var(--line)] overflow-hidden bg-slate-900 shrink-0">
+        <div className="relative rounded-2xl border-3 border-[var(--line)] shadow-[8px_8px_0px_0px_var(--line)] overflow-hidden bg-slate-900 shrink-0">
           <canvas
             ref={canvasRef}
             width={COLS * BLOCK_SIZE}
             height={ROWS * BLOCK_SIZE}
-            className="block w-[220px] h-[440px] sm:w-[240px] sm:h-[480px]"
+            className="block w-[240px] h-[480px] sm:w-[270px] sm:h-[540px] lg:w-[300px] lg:h-[600px]"
           />
 
           {/* Ready Overlay */}
@@ -584,57 +584,90 @@ export const Tetris = ({ onBack }) => {
           )}
         </div>
 
-        {/* Side Panel: Hold, Next Queue & Controls */}
-        <div className="flex flex-col items-center gap-3 w-full max-w-[260px]">
-          <div className="grid grid-cols-2 gap-2.5 w-full">
+        {/* Side Panel: Hold, Next Queue, Level Progress & Controls */}
+        <div className="flex flex-col items-center gap-3.5 w-full max-w-[300px] sm:max-w-[320px]">
+          {/* Hold & Next Queue */}
+          <div className="grid grid-cols-2 gap-3 w-full">
             <button
               type="button"
               onClick={holdPiece}
               disabled={!canHold || gameState !== "PLAYING"}
-              className={`p-3 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface-muted)] flex flex-col items-center gap-1.5 shadow-[3px_3px_0px_0px_var(--line)] transition-opacity ${
-                !canHold && gameState === "PLAYING" ? "opacity-55" : "cursor-pointer"
+              className={`p-3 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface-muted)] flex flex-col items-center justify-between gap-2 shadow-[4px_4px_0px_0px_var(--line)] transition-all ${
+                !canHold && gameState === "PLAYING"
+                  ? "opacity-55"
+                  : "hover:-translate-y-0.5 cursor-pointer"
               }`}
               title="Hold Piece (C / Shift)"
             >
-              <span className="text-[11px] font-black uppercase tracking-wider text-[var(--secondary-text)]">
-                Hold (C)
-              </span>
+              <div className="w-full flex items-center justify-between">
+                <span className="text-[11px] font-black uppercase tracking-wider text-[var(--primary-text)]">
+                  Hold
+                </span>
+                <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--line)]/40 text-[var(--secondary-text)]">
+                  C
+                </span>
+              </div>
               <canvas
                 ref={holdCanvasRef}
-                width={88}
-                height={64}
-                className="rounded-xl bg-slate-900 border border-[var(--line)]/40"
+                width={104}
+                height={76}
+                className="rounded-xl bg-slate-900 border border-[var(--line)]/40 w-full"
               />
             </button>
 
-            <div className="p-3 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface-muted)] flex flex-col items-center gap-1.5 shadow-[3px_3px_0px_0px_var(--line)]">
-              <span className="text-[11px] font-black uppercase tracking-wider text-[var(--secondary-text)]">
-                Next
-              </span>
-              <div className="flex flex-col items-center gap-1">
+            <div className="p-3 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface-muted)] flex flex-col items-center gap-2 shadow-[4px_4px_0px_0px_var(--line)]">
+              <div className="w-full flex items-center justify-between">
+                <span className="text-[11px] font-black uppercase tracking-wider text-[var(--primary-text)]">
+                  Next
+                </span>
+                <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-[var(--accent)]/20 border border-[var(--line)]/30 text-[var(--primary-text)]">
+                  Queue
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1.5 w-full">
                 <canvas
                   ref={nextCanvasRef}
-                  width={88}
-                  height={56}
-                  className="rounded-xl bg-slate-900 border border-[var(--line)]/40"
+                  width={104}
+                  height={58}
+                  className="rounded-xl bg-slate-900 border border-[var(--line)]/40 w-full"
                 />
                 <canvas
                   ref={afterNextCanvasRef}
-                  width={88}
-                  height={40}
-                  className="rounded-lg bg-slate-900/80 border border-[var(--line)]/30"
+                  width={104}
+                  height={42}
+                  className="rounded-lg bg-slate-900/80 border border-[var(--line)]/30 w-full"
                 />
               </div>
             </div>
           </div>
 
+          {/* Level Progress & Speed HUD */}
+          <div className="w-full p-3.5 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface-muted)] space-y-2 shadow-[4px_4px_0px_0px_var(--line)]">
+            <div className="flex items-center justify-between text-xs font-extrabold">
+              <span className="text-[var(--primary-text)]">Level {level}</span>
+              <span className="font-mono text-[11px] text-[var(--secondary-text)]">
+                {linesCleared % 10} / 10 lines
+              </span>
+            </div>
+            <div className="w-full h-2.5 rounded-full bg-[var(--surface)] border border-[var(--line)]/50 overflow-hidden">
+              <div
+                className="h-full bg-[var(--accent)] transition-all duration-300"
+                style={{ width: `${(linesCleared % 10) * 10}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[10px] font-bold text-[var(--secondary-text)]">
+              <span>Total Lines: {linesCleared}</span>
+              <span>Speed: {(1 + (level - 1) * 0.15).toFixed(2)}x</span>
+            </div>
+          </div>
+
           {/* Touch / On-screen Controls */}
-          <div className="w-full p-3 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface-muted)] space-y-2 shadow-[3px_3px_0px_0px_var(--line)]">
+          <div className="w-full p-3.5 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface-muted)] space-y-2.5 shadow-[4px_4px_0px_0px_var(--line)]">
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => moveHorizontal(-1)}
-                className="h-10 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] flex items-center justify-center active:translate-y-0.5 cursor-pointer"
+                className="h-11 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] flex items-center justify-center active:translate-y-0.5 cursor-pointer"
                 title="Move Left"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -642,7 +675,7 @@ export const Tetris = ({ onBack }) => {
               <button
                 type="button"
                 onClick={rotatePiece}
-                className="h-10 rounded-xl border-2 border-[var(--line)] bg-[var(--accent)] text-black flex items-center justify-center active:translate-y-0.5 cursor-pointer"
+                className="h-11 rounded-xl border-2 border-[var(--line)] bg-[var(--accent)] text-black flex items-center justify-center active:translate-y-0.5 cursor-pointer"
                 title="Rotate"
               >
                 <RotateCw className="w-4 h-4" />
@@ -650,7 +683,7 @@ export const Tetris = ({ onBack }) => {
               <button
                 type="button"
                 onClick={() => moveHorizontal(1)}
-                className="h-10 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] flex items-center justify-center active:translate-y-0.5 cursor-pointer"
+                className="h-11 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] flex items-center justify-center active:translate-y-0.5 cursor-pointer"
                 title="Move Right"
               >
                 <ArrowRight className="w-4 h-4" />
@@ -661,7 +694,7 @@ export const Tetris = ({ onBack }) => {
               <button
                 type="button"
                 onClick={softDrop}
-                className="h-10 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] flex items-center justify-center gap-1 text-xs font-extrabold active:translate-y-0.5 cursor-pointer"
+                className="h-11 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] flex items-center justify-center gap-1.5 text-xs font-extrabold active:translate-y-0.5 cursor-pointer"
                 title="Soft Drop"
               >
                 <ArrowDown className="w-4 h-4" />
@@ -670,7 +703,7 @@ export const Tetris = ({ onBack }) => {
               <button
                 type="button"
                 onClick={hardDrop}
-                className="h-10 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] flex items-center justify-center gap-1 text-xs font-extrabold active:translate-y-0.5 cursor-pointer"
+                className="h-11 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] flex items-center justify-center gap-1.5 text-xs font-extrabold active:translate-y-0.5 cursor-pointer"
                 title="Hard Drop (Space)"
               >
                 <ChevronsDown className="w-4 h-4" />
@@ -679,20 +712,45 @@ export const Tetris = ({ onBack }) => {
             </div>
           </div>
 
-          <p className="text-[11px] text-[var(--secondary-text)] font-semibold text-center hidden md:block">
-            <kbd className="px-1.5 py-0.5 rounded border border-[var(--line)]/40 bg-[var(--surface-muted)] font-mono text-[10px]">
-              ↑
-            </kbd>{" "}
-            Rotate &bull;{" "}
-            <kbd className="px-1.5 py-0.5 rounded border border-[var(--line)]/40 bg-[var(--surface-muted)] font-mono text-[10px]">
-              Space
-            </kbd>{" "}
-            Hard Drop &bull;{" "}
-            <kbd className="px-1.5 py-0.5 rounded border border-[var(--line)]/40 bg-[var(--surface-muted)] font-mono text-[10px]">
-              P
-            </kbd>{" "}
-            Pause
-          </p>
+          {/* Keyboard Shortcuts Legend */}
+          <div className="w-full p-3 rounded-2xl border-2 border-[var(--line)]/60 bg-[var(--surface-muted)]/60 hidden md:grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] font-semibold text-[var(--secondary-text)]">
+            <div className="flex items-center justify-between">
+              <span>Move</span>
+              <kbd className="px-1.5 py-0.5 rounded border border-[var(--line)]/40 bg-[var(--surface)] font-mono text-[10px] text-[var(--primary-text)]">
+                ← / →
+              </kbd>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>Rotate</span>
+              <kbd className="px-1.5 py-0.5 rounded border border-[var(--line)]/40 bg-[var(--surface)] font-mono text-[10px] text-[var(--primary-text)]">
+                ↑ / W
+              </kbd>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>Drop</span>
+              <kbd className="px-1.5 py-0.5 rounded border border-[var(--line)]/40 bg-[var(--surface)] font-mono text-[10px] text-[var(--primary-text)]">
+                ↓ / S
+              </kbd>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>Slam</span>
+              <kbd className="px-1.5 py-0.5 rounded border border-[var(--line)]/40 bg-[var(--surface)] font-mono text-[10px] text-[var(--primary-text)]">
+                Space
+              </kbd>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>Hold</span>
+              <kbd className="px-1.5 py-0.5 rounded border border-[var(--line)]/40 bg-[var(--surface)] font-mono text-[10px] text-[var(--primary-text)]">
+                C
+              </kbd>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>Pause</span>
+              <kbd className="px-1.5 py-0.5 rounded border border-[var(--line)]/40 bg-[var(--surface)] font-mono text-[10px] text-[var(--primary-text)]">
+                P
+              </kbd>
+            </div>
+          </div>
         </div>
 
         {/* Game Over Modal */}
