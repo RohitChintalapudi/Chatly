@@ -537,14 +537,14 @@ export const Tetris = ({ onBack }) => {
         onBack={onBack}
       />
 
-      <div className="flex-1 flex flex-col md:flex-row items-center justify-center gap-5 lg:gap-8 p-3 sm:p-6 overflow-y-auto relative">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center justify-center gap-4 lg:gap-7 p-3 sm:p-4 overflow-y-auto md:overflow-hidden relative">
         {/* Main Tetris Board */}
-        <div className="relative rounded-2xl border-3 border-[var(--line)] shadow-[8px_8px_0px_0px_var(--line)] overflow-hidden bg-slate-900 shrink-0">
+        <div className="relative rounded-2xl border-3 border-[var(--line)] shadow-[6px_6px_0px_0px_var(--line)] overflow-hidden bg-slate-900 shrink-0">
           <canvas
             ref={canvasRef}
             width={COLS * BLOCK_SIZE}
             height={ROWS * BLOCK_SIZE}
-            className="block w-[240px] h-[480px] sm:w-[270px] sm:h-[540px] lg:w-[300px] lg:h-[600px]"
+            className="block h-[min(56vh,420px)] sm:h-[min(62vh,480px)] lg:h-[min(66vh,520px)] w-auto aspect-[1/2]"
           />
 
           {/* Ready Overlay */}
