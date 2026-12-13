@@ -20,7 +20,7 @@ import {
 
 const COLS = 10;
 const ROWS = 20;
-const BLOCK_SIZE = 24; // 240 x 480 canvas
+const BLOCK_SIZE = 30; // 300 x 600 canvas
 
 const TETROMINOES = {
   I: {
@@ -118,6 +118,8 @@ const rotateMatrix = (matrix) => {
 export const Tetris = ({ onBack }) => {
   const canvasRef = useRef(null);
   const nextCanvasRef = useRef(null);
+  const afterNextCanvasRef = useRef(null);
+  const holdCanvasRef = useRef(null);
   const { highScores, recordGameScore, soundEnabled } = useGamesStore();
   const currentHighScore = highScores.tetris || 0;
 
@@ -125,6 +127,7 @@ export const Tetris = ({ onBack }) => {
   const [score, setScore] = useState(0);
   const [linesCleared, setLinesCleared] = useState(0);
   const [level, setLevel] = useState(1);
+  const [canHold, setCanHold] = useState(true);
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [lastStats, setLastStats] = useState({});
 
@@ -133,21 +136,22 @@ export const Tetris = ({ onBack }) => {
     bag: [],
     current: null,
     next: null,
+    afterNext: null,
+    held: null,
+    canHold: true,
     score: 0,
     lines: 0,
     level: 1,
     lastDropTime: 0,
   });
 
-  const drawNextPiece = useCallback((nextPiece) => {
-    const canvas = nextCanvasRef.current;
+  const drawPreviewPiece = useCallback((canvas, piece, size = 20) => {
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    const size = 20;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!nextPiece) return;
+    if (!piece) return;
 
-    const { shape, color } = nextPiece;
+    const { shape, color } = piece;
     const rows = shape.length;
     const cols = shape[0].length;
     const offsetX = Math.floor((canvas.width - cols * size) / 2);
@@ -160,11 +164,20 @@ export const Tetris = ({ onBack }) => {
         const py = offsetY + r * size;
         ctx.fillStyle = color;
         ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
-        ctx.fillStyle = "rgba(255,255,255,0.28)";
-        ctx.fillRect(px + 2, py + 2, size - 6, 3);
+        ctx.fillStyle = "rgba(255,255,255,0.32)";
+        ctx.fillRect(px + 2, py + 2, size - 4, 3);
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.fillRect(px + 2, py + size - 4, size - 4, 2);
       }
     }
   }, []);
+
+  const syncPreviews = useCallback(() => {
+    const s = stateRef.current;
+    drawPreviewPiece(nextCanvasRef.current, s.next, 20);
+    drawPreviewPiece(afterNextCanvasRef.current, s.afterNext, 16);
+    drawPreviewPiece(holdCanvasRef.current, s.held, 18);
+  }, [drawPreviewPiece]);
 
   const pullNextFromBag = useCallback(() => {
     const s = stateRef.current;
@@ -203,6 +216,9 @@ export const Tetris = ({ onBack }) => {
     s.bag = createShuffledBag();
     s.current = pullNextFromBag();
     s.next = pullNextFromBag();
+    s.afterNext = pullNextFromBag();
+    s.held = null;
+    s.canHold = true;
     s.score = 0;
     s.lines = 0;
     s.level = 1;
@@ -211,11 +227,12 @@ export const Tetris = ({ onBack }) => {
     setScore(0);
     setLinesCleared(0);
     setLevel(1);
+    setCanHold(true);
     setIsNewRecord(false);
     setLastStats({});
-    drawNextPiece(s.next);
+    syncPreviews();
     setGameState("PLAYING");
-  }, [drawNextPiece, pullNextFromBag]);
+  }, [pullNextFromBag, syncPreviews]);
 
   const lockPiece = useCallback(() => {
     const s = stateRef.current;
@@ -258,13 +275,16 @@ export const Tetris = ({ onBack }) => {
 
     // Spawn next piece
     s.current = s.next;
-    s.next = pullNextFromBag();
-    drawNextPiece(s.next);
+    s.next = s.afterNext;
+    s.afterNext = pullNextFromBag();
+    s.canHold = true;
+    setCanHold(true);
+    syncPreviews();
 
     if (!isValidPosition(s.board, s.current.shape, s.current.x, s.current.y)) {
       triggerGameOver();
     }
-  }, [drawNextPiece, isValidPosition, pullNextFromBag, soundEnabled, triggerGameOver]);
+  }, [isValidPosition, pullNextFromBag, soundEnabled, syncPreviews, triggerGameOver]);
 
   const moveHorizontal = useCallback(
     (dx) => {
@@ -326,6 +346,28 @@ export const Tetris = ({ onBack }) => {
     }
   }, [gameState, isValidPosition, soundEnabled]);
 
+  const holdPiece = useCallback(() => {
+    if (gameState !== "PLAYING") return;
+    const s = stateRef.current;
+    if (!s.current || !s.canHold) return;
+
+    const currentType = s.current.type;
+    if (s.held) {
+      const swapType = s.held.type;
+      s.held = clonePiece(currentType);
+      s.current = clonePiece(swapType);
+    } else {
+      s.held = clonePiece(currentType);
+      s.current = s.next;
+      s.next = s.afterNext;
+      s.afterNext = pullNextFromBag();
+    }
+    s.canHold = false;
+    setCanHold(false);
+    playRotateSound(soundEnabled);
+    syncPreviews();
+  }, [gameState, pullNextFromBag, soundEnabled, syncPreviews]);
+
   // Keyboard controls
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -370,6 +412,12 @@ export const Tetris = ({ onBack }) => {
           e.preventDefault();
           hardDrop();
           break;
+        case "c":
+        case "C":
+        case "Shift":
+          e.preventDefault();
+          holdPiece();
+          break;
         default:
           break;
       }
@@ -377,7 +425,7 @@ export const Tetris = ({ onBack }) => {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [gameState, hardDrop, moveHorizontal, resetGame, rotatePiece, softDrop]);
+  }, [gameState, hardDrop, holdPiece, moveHorizontal, resetGame, rotatePiece, softDrop]);
 
   // Render + Drop loop
   useEffect(() => {
@@ -389,10 +437,14 @@ export const Tetris = ({ onBack }) => {
     const drawBlock = (x, y, color, alpha = 1) => {
       ctx.save();
       ctx.globalAlpha = alpha;
+      const px = x * BLOCK_SIZE;
+      const py = y * BLOCK_SIZE;
       ctx.fillStyle = color;
-      ctx.fillRect(x * BLOCK_SIZE + 1, y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
-      ctx.fillStyle = "rgba(255,255,255,0.25)";
-      ctx.fillRect(x * BLOCK_SIZE + 2, y * BLOCK_SIZE + 2, BLOCK_SIZE - 6, 4);
+      ctx.fillRect(px + 1, py + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+      ctx.fillStyle = "rgba(255,255,255,0.32)";
+      ctx.fillRect(px + 2, py + 2, BLOCK_SIZE - 4, 4);
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      ctx.fillRect(px + 2, py + BLOCK_SIZE - 5, BLOCK_SIZE - 4, 3);
       ctx.restore();
     };
 
@@ -532,18 +584,48 @@ export const Tetris = ({ onBack }) => {
           )}
         </div>
 
-        {/* Side Panel: Next Piece & Controls */}
-        <div className="flex flex-col items-center gap-3 w-full max-w-[240px]">
-          <div className="w-full p-3 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface-muted)] flex flex-col items-center gap-2 shadow-[3px_3px_0px_0px_var(--line)]">
-            <span className="text-[11px] font-black uppercase tracking-wider text-[var(--secondary-text)]">
-              Next Piece
-            </span>
-            <canvas
-              ref={nextCanvasRef}
-              width={96}
-              height={72}
-              className="rounded-xl bg-slate-900 border border-[var(--line)]/40"
-            />
+        {/* Side Panel: Hold, Next Queue & Controls */}
+        <div className="flex flex-col items-center gap-3 w-full max-w-[260px]">
+          <div className="grid grid-cols-2 gap-2.5 w-full">
+            <button
+              type="button"
+              onClick={holdPiece}
+              disabled={!canHold || gameState !== "PLAYING"}
+              className={`p-3 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface-muted)] flex flex-col items-center gap-1.5 shadow-[3px_3px_0px_0px_var(--line)] transition-opacity ${
+                !canHold && gameState === "PLAYING" ? "opacity-55" : "cursor-pointer"
+              }`}
+              title="Hold Piece (C / Shift)"
+            >
+              <span className="text-[11px] font-black uppercase tracking-wider text-[var(--secondary-text)]">
+                Hold (C)
+              </span>
+              <canvas
+                ref={holdCanvasRef}
+                width={88}
+                height={64}
+                className="rounded-xl bg-slate-900 border border-[var(--line)]/40"
+              />
+            </button>
+
+            <div className="p-3 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface-muted)] flex flex-col items-center gap-1.5 shadow-[3px_3px_0px_0px_var(--line)]">
+              <span className="text-[11px] font-black uppercase tracking-wider text-[var(--secondary-text)]">
+                Next
+              </span>
+              <div className="flex flex-col items-center gap-1">
+                <canvas
+                  ref={nextCanvasRef}
+                  width={88}
+                  height={56}
+                  className="rounded-xl bg-slate-900 border border-[var(--line)]/40"
+                />
+                <canvas
+                  ref={afterNextCanvasRef}
+                  width={88}
+                  height={40}
+                  className="rounded-lg bg-slate-900/80 border border-[var(--line)]/30"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Touch / On-screen Controls */}
