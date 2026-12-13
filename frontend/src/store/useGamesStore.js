@@ -9,26 +9,25 @@ const STORAGE_KEY_SOUND = "chatly_arcade_sound";
 const getInitialHighScores = () => {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_SCORES);
-    return saved ? JSON.parse(saved) : { flappy: 0, snake: 0 };
+    return saved
+      ? { flappy: 0, snake: 0, tetris: 0, ...JSON.parse(saved) }
+      : { flappy: 0, snake: 0, tetris: 0 };
   } catch {
-    return { flappy: 0, snake: 0 };
+    return { flappy: 0, snake: 0, tetris: 0 };
   }
 };
 
 const getInitialStats = () => {
+  const defaults = {
+    flappy: { gamesPlayed: 0, bestScore: 0, totalScore: 0 },
+    snake: { gamesPlayed: 0, bestScore: 0, totalApples: 0 },
+    tetris: { gamesPlayed: 0, bestScore: 0, totalLines: 0 },
+  };
   try {
     const saved = localStorage.getItem(STORAGE_KEY_STATS);
-    return saved
-      ? JSON.parse(saved)
-      : {
-          flappy: { gamesPlayed: 0, bestScore: 0, totalScore: 0 },
-          snake: { gamesPlayed: 0, bestScore: 0, totalApples: 0 },
-        };
+    return saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
   } catch {
-    return {
-      flappy: { gamesPlayed: 0, bestScore: 0, totalScore: 0 },
-      snake: { gamesPlayed: 0, bestScore: 0, totalApples: 0 },
-    };
+    return defaults;
   }
 };
 
@@ -73,11 +72,22 @@ export const GAME_METADATA = {
     borderAccent: "border-green-500/40 hover:border-green-500",
     scoreUnit: "pts",
   },
+  tetris: {
+    id: "tetris",
+    title: "Tetris",
+    emoji: "🧱",
+    tagline: "Stack blocks, clear lines & chase high scores!",
+    badge: "Puzzle Legend",
+    color: "#3b82f6", // blue
+    themeGradient: "from-blue-500/20 to-indigo-500/10",
+    borderAccent: "border-blue-500/40 hover:border-blue-500",
+    scoreUnit: "pts",
+  },
 };
 
 export const useGamesStore = create((set, get) => ({
   isGamesModalOpen: false,
-  activeGame: null, // null (selector) | "flappy" | "snake"
+  activeGame: null, // null (selector) | "flappy" | "snake" | "tetris"
   soundEnabled: getInitialSound(),
   highScores: getInitialHighScores(),
   gameStats: getInitialStats(),
@@ -152,6 +162,10 @@ export const useGamesStore = create((set, get) => ({
 
     if (gameId === "snake") {
       updatedGameStat.totalApples = (gameStat.totalApples || 0) + (extraStats.apples || 0);
+    }
+
+    if (gameId === "tetris") {
+      updatedGameStat.totalLines = (gameStat.totalLines || 0) + (extraStats.lines || 0);
     }
 
     currentStats[gameId] = updatedGameStat;

@@ -46,7 +46,7 @@ export const MiniGamesModal = () => {
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.94, y: 15 }}
           transition={{ duration: 0.22, ease: "easeOut" }}
-          className="relative bg-[var(--surface)] border-2 sm:border-3 border-[var(--line)] rounded-3xl w-full max-w-4xl h-[92vh] sm:h-[88vh] overflow-hidden shadow-[8px_8px_0px_0px_var(--line)] z-10 flex flex-col"
+          className="relative bg-[var(--surface)] border-2 sm:border-3 border-[var(--line)] rounded-3xl w-full max-w-4xl h-[90vh] sm:h-[86vh] overflow-hidden shadow-[8px_8px_0px_0px_var(--line)] z-10 flex flex-col"
         >
           <GamesSection onClose={closeGames} showClose={true} />
         </motion.div>

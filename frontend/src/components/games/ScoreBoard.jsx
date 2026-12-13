@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Trophy, History, Swords, Share2, Send, Flame, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { Trophy, History, Swords, Share2 } from "lucide-react";
 import { useGamesStore, GAME_METADATA } from "../../store/useGamesStore";
 import { useChatStore } from "../../store/useChatStore";
 import { AchievementMilestone } from "../AchievementMilestone";
@@ -12,8 +12,11 @@ export const ScoreBoard = () => {
 
   const flappyStats = gameStats.flappy || { gamesPlayed: 0, bestScore: 0, totalScore: 0 };
   const snakeStats = gameStats.snake || { gamesPlayed: 0, bestScore: 0, totalApples: 0 };
-  const totalGamesPlayed = (flappyStats.gamesPlayed || 0) + (snakeStats.gamesPlayed || 0);
-  const totalPoints = (flappyStats.totalScore || 0) + (snakeStats.bestScore || 0);
+  const tetrisStats = gameStats.tetris || { gamesPlayed: 0, bestScore: 0, totalLines: 0 };
+  const totalGamesPlayed =
+    (flappyStats.gamesPlayed || 0) +
+    (snakeStats.gamesPlayed || 0) +
+    (tetrisStats.gamesPlayed || 0);
 
   const handleSendChallenge = async (gameId = "flappy") => {
     const score = highScores[gameId] || 0;
@@ -39,7 +42,7 @@ export const ScoreBoard = () => {
       {totalGamesPlayed > 0 && (
         <AchievementMilestone
           title="Arcade Veteran Milestone! 🏆"
-          description={`You've played ${totalGamesPlayed} rounds across retro mini games with a top score of ${Math.max(highScores.flappy || 0, highScores.snake || 0)} points!`}
+          description={`You've played ${totalGamesPlayed} rounds across retro mini games with a top score of ${Math.max(highScores.flappy || 0, highScores.snake || 0, highScores.tetris || 0)} points!`}
           badgeText="Arcade Milestone"
           variant="amber"
           icon={<Trophy className="h-5 w-5 sm:h-6 sm:w-6 text-white" />}
@@ -74,7 +77,7 @@ export const ScoreBoard = () => {
       </div>
 
       {/* Overview Stat Ribbons */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <div className="p-3.5 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface)] text-center shadow-[2px_2px_0px_0px_var(--line)]">
           <span className="text-[10px] font-bold text-[var(--secondary-text)] uppercase tracking-wider block">
             Games Played
@@ -104,10 +107,19 @@ export const ScoreBoard = () => {
 
         <div className="p-3.5 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface)] text-center shadow-[2px_2px_0px_0px_var(--line)]">
           <span className="text-[10px] font-bold text-[var(--secondary-text)] uppercase tracking-wider block">
-            Apples Eaten
+            Best Tetris Record
           </span>
-          <span className="font-mono text-xl font-black text-red-500">
-            {snakeStats.totalApples || 0} 🍎
+          <span className="font-mono text-xl font-black text-blue-500">
+            {highScores.tetris || 0} pts
+          </span>
+        </div>
+
+        <div className="p-3.5 rounded-2xl border-2 border-[var(--line)] bg-[var(--surface)] text-center shadow-[2px_2px_0px_0px_var(--line)] col-span-2 sm:col-span-1">
+          <span className="text-[10px] font-bold text-[var(--secondary-text)] uppercase tracking-wider block">
+            Lines Cleared
+          </span>
+          <span className="font-mono text-xl font-black text-indigo-500">
+            {tetrisStats.totalLines || 0} 🧱
           </span>
         </div>
       </div>
@@ -115,7 +127,7 @@ export const ScoreBoard = () => {
       {/* Tab 1: High Scores & Challenge Friends */}
       {activeTab === "scores" && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-3xl mx-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-w-5xl mx-auto">
             {Object.entries(GAME_METADATA).map(([key, meta]) => {
               const score = highScores[key] || 0;
               const stats = gameStats[key] || {};
@@ -186,7 +198,7 @@ export const ScoreBoard = () => {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => handleSendChallenge("flappy")}
@@ -199,11 +211,20 @@ export const ScoreBoard = () => {
               <button
                 type="button"
                 onClick={() => handleSendChallenge("snake")}
-                className="px-4 py-2.5 rounded-xl border-2 border-[var(--line)] bg-[var(--accent)] text-black font-extrabold text-xs hover:shadow-[2px_2px_0px_0px_var(--line)] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-2.5 rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] text-[var(--primary-text)] font-extrabold text-xs hover:shadow-[2px_2px_0px_0px_var(--line)] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer flex items-center gap-1.5"
                 title="Send Snake Challenge"
               >
                 <span className="text-sm">🐍</span>
                 <span>Snake</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSendChallenge("tetris")}
+                className="px-4 py-2.5 rounded-xl border-2 border-[var(--line)] bg-[var(--accent)] text-black font-extrabold text-xs hover:shadow-[2px_2px_0px_0px_var(--line)] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer flex items-center gap-1.5"
+                title="Send Tetris Challenge"
+              >
+                <span className="text-sm">🧱</span>
+                <span>Tetris</span>
               </button>
             </div>
           </div>
@@ -218,7 +239,7 @@ export const ScoreBoard = () => {
               <History className="w-8 h-8 text-[var(--secondary-text)] mx-auto opacity-50" />
               <h5 className="font-extrabold text-sm text-[var(--primary-text)]">No match records yet</h5>
               <p className="text-xs text-[var(--secondary-text)]">
-                Play a round of Flappy Bird or Snake to record your scores and medals here!
+                Play a round of Flappy Bird, Snake, or Tetris to record your scores and medals here!
               </p>
             </div>
           ) : (
