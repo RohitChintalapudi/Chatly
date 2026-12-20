@@ -1,48 +1,50 @@
-import { create } from "zustand";
+﻿import { create } from "zustand";
 import toast from "react-hot-toast";
+import { useAuthStore } from "./useAuthStore";
 
 const STORAGE_KEY_SCORES = "chatly_arcade_highscores";
 const STORAGE_KEY_STATS = "chatly_arcade_stats";
 const STORAGE_KEY_MATCHES = "chatly_arcade_matches";
 const STORAGE_KEY_SOUND = "chatly_arcade_sound";
 
-const getInitialHighScores = () => {
+const DEFAULT_SCORES = { flappy: 0, snake: 0, tetris: 0 };
+const DEFAULT_STATS = {
+  flappy: { gamesPlayed: 0, bestScore: 0, totalScore: 0 },
+  snake: { gamesPlayed: 0, bestScore: 0, totalApples: 0 },
+  tetris: { gamesPlayed: 0, bestScore: 0, totalLines: 0 },
+};
+
+const getCurrentUserId = () => useAuthStore.getState().authUser?._id || "guest";
+
+const scopedKey = (base, userId) => `${base}_${userId}`;
+
+const readJSON = (key, fallback) => {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY_SCORES);
-    return saved
-      ? { flappy: 0, snake: 0, tetris: 0, ...JSON.parse(saved) }
-      : { flappy: 0, snake: 0, tetris: 0 };
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : fallback;
   } catch {
-    return { flappy: 0, snake: 0, tetris: 0 };
+    return fallback;
   }
 };
 
-const getInitialStats = () => {
-  const defaults = {
-    flappy: { gamesPlayed: 0, bestScore: 0, totalScore: 0 },
-    snake: { gamesPlayed: 0, bestScore: 0, totalApples: 0 },
-    tetris: { gamesPlayed: 0, bestScore: 0, totalLines: 0 },
-  };
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_STATS);
-    return saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
-  } catch {
-    return defaults;
-  }
+const getInitialHighScores = (userId) => {
+  const parsed = readJSON(scopedKey(STORAGE_KEY_SCORES, userId), null);
+  return parsed ? { ...DEFAULT_SCORES, ...parsed } : { ...DEFAULT_SCORES };
 };
 
-const getInitialMatches = () => {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_MATCHES);
-    return saved ? JSON.parse(saved) : [];
-  } catch {
-    return [];
-  }
+const getInitialStats = (userId) => {
+  const parsed = readJSON(scopedKey(STORAGE_KEY_STATS, userId), null);
+  return parsed ? { ...DEFAULT_STATS, ...parsed } : { ...DEFAULT_STATS };
 };
 
-const getInitialSound = () => {
+const getInitialMatches = (userId) => {
+  const parsed = readJSON(scopedKey(STORAGE_KEY_MATCHES, userId), null);
+  return Array.isArray(parsed) ? parsed : [];
+};
+
+const getInitialSound = (userId) => {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY_SOUND);
+    const saved = localStorage.getItem(scopedKey(STORAGE_KEY_SOUND, userId));
     return saved !== null ? saved === "true" : true;
   } catch {
     return true;
@@ -88,17 +90,42 @@ export const GAME_METADATA = {
 export const useGamesStore = create((set, get) => ({
   isGamesModalOpen: false,
   activeGame: null, // null (selector) | "flappy" | "snake" | "tetris"
-  soundEnabled: getInitialSound(),
-  highScores: getInitialHighScores(),
-  gameStats: getInitialStats(),
-  recentMatches: getInitialMatches(),
+  soundEnabled: getInitialSound(getCurrentUserId()),
+  highScores: getInitialHighScores(getCurrentUserId()),
+  gameStats: getInitialStats(getCurrentUserId()),
+  recentMatches: getInitialMatches(getCurrentUserId()),
   activeTab: "games", // "games" | "scores" | "challenges"
+  statsOwnerId: getCurrentUserId(),
+
+  // Load stats for a specific user (or current user). Prevents leaking stats across accounts.
+  loadForUser: (userId = getCurrentUserId()) => {
+    const nextId = userId || "guest";
+    if (get().statsOwnerId === nextId) return;
+    set({
+      statsOwnerId: nextId,
+      soundEnabled: getInitialSound(nextId),
+      highScores: getInitialHighScores(nextId),
+      gameStats: getInitialStats(nextId),
+      recentMatches: getInitialMatches(nextId),
+    });
+  },
 
   // Open modal with optional specific game
   openGames: (gameId = null) => {
+    const userId = getCurrentUserId();
+    const ownerChanged = get().statsOwnerId !== userId;
     set({
       isGamesModalOpen: true,
       activeGame: gameId,
+      ...(ownerChanged
+        ? {
+            statsOwnerId: userId,
+            soundEnabled: getInitialSound(userId),
+            highScores: getInitialHighScores(userId),
+            gameStats: getInitialStats(userId),
+            recentMatches: getInitialMatches(userId),
+          }
+        : {}),
     });
   },
 
@@ -120,13 +147,14 @@ export const useGamesStore = create((set, get) => ({
   },
 
   toggleSound: () => {
+    const userId = getCurrentUserId();
     const next = !get().soundEnabled;
     try {
-      localStorage.setItem(STORAGE_KEY_SOUND, String(next));
+      localStorage.setItem(scopedKey(STORAGE_KEY_SOUND, userId), String(next));
     } catch (e) {
       console.error(e);
     }
-    set({ soundEnabled: next });
+    set({ soundEnabled: next, statsOwnerId: userId });
     toast.success(next ? "Sound Effects Enabled 🔊" : "Sound Muted 🔇", {
       id: "arcade-sound-toast",
       duration: 1500,
@@ -135,6 +163,7 @@ export const useGamesStore = create((set, get) => ({
 
   // Record a score at game-over
   recordGameScore: (gameId, score, extraStats = {}) => {
+    const userId = getCurrentUserId();
     const state = get();
     const currentHighScores = { ...state.highScores };
     const currentStats = { ...state.gameStats };
@@ -144,7 +173,7 @@ export const useGamesStore = create((set, get) => ({
     if (isNewHighScore) {
       currentHighScores[gameId] = score;
       try {
-        localStorage.setItem(STORAGE_KEY_SCORES, JSON.stringify(currentHighScores));
+        localStorage.setItem(scopedKey(STORAGE_KEY_SCORES, userId), JSON.stringify(currentHighScores));
       } catch (e) {
         console.error(e);
       }
@@ -170,7 +199,7 @@ export const useGamesStore = create((set, get) => ({
 
     currentStats[gameId] = updatedGameStat;
     try {
-      localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(currentStats));
+      localStorage.setItem(scopedKey(STORAGE_KEY_STATS, userId), JSON.stringify(currentStats));
     } catch (e) {
       console.error(e);
     }
@@ -186,7 +215,7 @@ export const useGamesStore = create((set, get) => ({
     };
     const updatedMatches = [matchRecord, ...state.recentMatches.slice(0, 19)];
     try {
-      localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(updatedMatches));
+      localStorage.setItem(scopedKey(STORAGE_KEY_MATCHES, userId), JSON.stringify(updatedMatches));
     } catch (e) {
       console.error(e);
     }
@@ -195,6 +224,7 @@ export const useGamesStore = create((set, get) => ({
       highScores: currentHighScores,
       gameStats: currentStats,
       recentMatches: updatedMatches,
+      statsOwnerId: userId,
     });
 
     return {
