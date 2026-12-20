@@ -985,7 +985,7 @@ const LandingPage = () => {
               <div className="flex flex-wrap gap-2.5 pt-1">
                 {[
                   { name: "Twitter / X", icon: Twitter, href: "https://twitter.com" },
-                  { name: "GitHub", icon: Github, href: "https://github.com" },
+                  { name: "GitHub", icon: Github, href: "https://github.com/RohitChintalapudi/Chatly" },
                   { name: "Instagram", icon: Instagram, href: "https://instagram.com" },
                   { name: "YouTube", icon: Youtube, href: "https://youtube.com" },
                   { name: "LinkedIn", icon: Linkedin, href: "https://linkedin.com" },
@@ -1006,6 +1006,19 @@ const LandingPage = () => {
                   );
                 })}
               </div>
+              <a
+                href="https://github.com/RohitChintalapudi/Chatly"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 border border-white/20 text-white text-sm font-bold hover:bg-[var(--accent)] hover:text-[var(--primary-text)] hover:border-[var(--accent)] hover:-translate-y-0.5 transition-all duration-200"
+              >
+                <Github className="w-4 h-4" />
+                <span>Star us on GitHub</span>
+                <Star className="w-4 h-4 fill-current" />
+              </a>
+              <p className="text-[11px] text-[var(--secondary-text)] font-medium">
+                If you like Chatly, drop us a ⭐ on GitHub — it really helps!
+              </p>
             </div>
 
             {/* Explore Features */}
