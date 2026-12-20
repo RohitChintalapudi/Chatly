@@ -11,7 +11,12 @@
 ![WebRTC](https://img.shields.io/badge/WebRTC-P2P-FF6B00?style=for-the-badge&logo=webrtc&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
 
+<br />
+
+If you like Chatly, consider giving it a ⭐ on [GitHub](https://github.com/RohitChintalapudi/Chatly) — it really helps!
+
 </div>
+
 <img width="1917" height="903" alt="image" src="https://github.com/user-attachments/assets/0af62f47-50c8-4586-a299-99929e0f07c6" />
 
 

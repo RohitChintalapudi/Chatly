@@ -1,12 +1,18 @@
-import React from "react";
+import { useEffect } from "react";
 import { useGamesStore } from "../../store/useGamesStore";
+import { useAuthStore } from "../../store/useAuthStore";
 import { GameSelector } from "./GameSelector";
 import { FlappyBird } from "./FlappyBird";
 import { Snake } from "./Snake";
 import { Tetris } from "./Tetris";
 
 export const GamesSection = ({ onClose, showClose = false }) => {
-  const { activeGame, setActiveGame } = useGamesStore();
+  const { activeGame, setActiveGame, loadForUser } = useGamesStore();
+  const authUserId = useAuthStore((s) => s.authUser?._id);
+
+  useEffect(() => {
+    loadForUser(authUserId || "guest");
+  }, [authUserId, loadForUser]);
 
   const handleBackToMenu = () => {
     setActiveGame(null);
