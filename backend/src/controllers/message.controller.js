@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import User from "../models/user.model.js";
 import Message from "../models/message.model.js";
 
@@ -223,7 +224,7 @@ export const removeContact = async (req, res) => {
     const { deleteChatHistory } = req.query; // e.g. ?deleteChatHistory=true
 
     await User.findByIdAndUpdate(loggedInUserId, {
-      $pull: { contacts: contactId },
+      $pull: { contacts: contactId, lockedChats: contactId },
     });
 
     if (deleteChatHistory === "true") {
@@ -246,6 +247,97 @@ export const removeContact = async (req, res) => {
     res.status(200).json({ message: "Contact removed from saved list" });
   } catch (error) {
     console.error("Error in removeContact controller: ", error.message);
+    res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+export const getLockedChatsState = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select("chatLockPasskey lockedChats");
+    res.status(200).json({
+      hasPasskey: Boolean(user?.chatLockPasskey),
+      lockedChatIds: (user?.lockedChats || []).map((id) => id.toString()),
+    });
+  } catch (error) {
+    console.error("Error in getLockedChatsState controller: ", error.message);
+    res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+export const setChatLockPasskey = async (req, res) => {
+  try {
+    const { passkey } = req.body;
+    const cleanPasskey = typeof passkey === "string" ? passkey.trim() : "";
+    if (cleanPasskey.length < 4 || cleanPasskey.length > 20) {
+      return res.status(400).json({ message: "Passkey must be 4 to 20 characters" });
+    }
+
+    const user = await User.findById(req.user._id).select("chatLockPasskey");
+    if (user?.chatLockPasskey) {
+      return res.status(400).json({ message: "Passkey is already set" });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashed = await bcrypt.hash(cleanPasskey, salt);
+    await User.findByIdAndUpdate(req.user._id, { chatLockPasskey: hashed });
+
+    res.status(200).json({ hasPasskey: true, message: "Chat lock passkey set" });
+  } catch (error) {
+    console.error("Error in setChatLockPasskey controller: ", error.message);
+    res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+export const verifyChatLockPasskey = async (req, res) => {
+  try {
+    const { passkey } = req.body;
+    const cleanPasskey = typeof passkey === "string" ? passkey.trim() : "";
+    const user = await User.findById(req.user._id).select("chatLockPasskey");
+
+    if (!user?.chatLockPasskey) {
+      return res.status(400).json({ message: "No passkey set yet", needsPasskey: true });
+    }
+
+    const isValid = await bcrypt.compare(cleanPasskey, user.chatLockPasskey);
+    if (!isValid) {
+      return res.status(401).json({ message: "Incorrect passkey" });
+    }
+
+    res.status(200).json({ verified: true });
+  } catch (error) {
+    console.error("Error in verifyChatLockPasskey controller: ", error.message);
+    res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+export const toggleLockChat = async (req, res) => {
+  try {
+    const { id: targetUserId } = req.params;
+    const loggedInUserId = req.user._id;
+    const user = await User.findById(loggedInUserId).select("chatLockPasskey lockedChats");
+
+    if (!user?.chatLockPasskey) {
+      return res.status(400).json({ message: "Please set a passkey first", needsPasskey: true });
+    }
+
+    const isCurrentlyLocked = (user.lockedChats || []).some(
+      (id) => id.toString() === targetUserId.toString()
+    );
+
+    const updated = await User.findByIdAndUpdate(
+      loggedInUserId,
+      isCurrentlyLocked
+        ? { $pull: { lockedChats: targetUserId } }
+        : { $addToSet: { lockedChats: targetUserId } },
+      { new: true }
+    ).select("lockedChats");
+
+    res.status(200).json({
+      isLocked: !isCurrentlyLocked,
+      lockedChatIds: (updated?.lockedChats || []).map((id) => id.toString()),
+    });
+  } catch (error) {
+    console.error("Error in toggleLockChat controller: ", error.message);
     res.status(500).json({ message: "Internal server error" });
   }
 };
