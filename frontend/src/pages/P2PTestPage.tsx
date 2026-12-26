@@ -15,7 +15,9 @@ import {
   Upload, 
   KeyRound, 
   ArrowRight,
-  ShieldCheck
+  ShieldCheck,
+  Info,
+  Zap,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -254,7 +256,9 @@ export const P2PTestPage: React.FC = () => {
                   <Upload size={22} />
                 </div>
                 <span className="text-xs font-extrabold text-[var(--primary-text)]">Choose file to share</span>
-                <span className="text-[10px] text-[var(--secondary-text)] font-semibold mt-1">Accepts any format under 1GB</span>
+                <span className="text-[10px] text-[var(--secondary-text)] font-semibold mt-1">
+                  Recommended under 100 MB for fastest speed &bull; Max 1 GB
+                </span>
               </div>
             )}
 
@@ -270,6 +274,11 @@ export const P2PTestPage: React.FC = () => {
                 <span className="text-[10px] text-[var(--secondary-text)] font-bold mt-1">
                   {formatSize(store.metadata.size)} • {getFileTypeInfo(store.metadata.type, store.metadata.name).label}
                 </span>
+                {store.metadata.size > 100 * 1024 * 1024 && (
+                  <div className="mt-2.5 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                    Large file (&gt;100 MB) — keep both tabs open until complete for best reliability.
+                  </div>
+                )}
 
                 <div className="flex gap-3 w-full mt-6">
                   <button
@@ -379,11 +388,45 @@ export const P2PTestPage: React.FC = () => {
       </div>
 
       {/* Trust Badge / Security Summary */}
-      <div className="mt-8 flex items-start gap-2.5 bg-[var(--surface-muted)] border border-[var(--line)]/10 rounded-xl p-3.5 shadow-inner">
+      <div className="mt-6 flex items-start gap-2.5 bg-[var(--surface-muted)] border border-[var(--line)]/10 rounded-xl p-3.5 shadow-inner">
         <ShieldCheck className="text-emerald-500 flex-shrink-0 mt-0.5" size={16} />
         <div className="text-[10px] leading-relaxed text-[var(--secondary-text)] font-bold">
           <span className="text-[var(--primary-text)] font-extrabold">Peer-to-Peer Encryption:</span> Once codes are matched, connections are negotiated directly between browsers. Your file does not upload to any cloud storage, which ensures 100% security, zero bandwidth caps, and fast transfer speed.
         </div>
+      </div>
+
+      {/* Media & Size Guidelines */}
+      <div className="mt-4 bg-[var(--surface)] border-2 border-[var(--line)] rounded-2xl p-4 shadow-[3px_3px_0px_0px_var(--line)] space-y-2.5">
+        <div className="flex items-center gap-2">
+          <Info className="w-4 h-4 text-[var(--accent)] shrink-0" />
+          <h3 className="text-xs font-black text-[var(--primary-text)] uppercase tracking-wider">
+            Media &amp; Transfer Guidelines
+          </h3>
+        </div>
+        <ul className="space-y-1.5 text-[11px] text-[var(--secondary-text)] font-semibold leading-relaxed">
+          <li className="flex items-start gap-2">
+            <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-[var(--primary-text)]">Best Speed &amp; Reliability:</strong> Keep files under{" "}
+              <strong className="text-[var(--primary-text)]">50–100 MB</strong> for instant transfers (hard limit:{" "}
+              <strong className="text-[var(--primary-text)]">1 GB</strong>).
+            </span>
+          </li>
+          <li className="flex items-start gap-2">
+            <FileText className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-[var(--primary-text)]">Accepted Media:</strong> Images (PNG, JPG, WebP, GIF), Video
+              (MP4, WebM, MOV), Audio (MP3, WAV, M4A), Docs (PDF, DOCX, TXT), Archives (ZIP, RAR), &amp; Code files.
+            </span>
+          </li>
+          <li className="flex items-start gap-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-[var(--primary-text)]">Stay Connected:</strong> Keep both browser tabs open and
+              active until the transfer finishes; files are verified per 64 KB block with CRC32.
+            </span>
+          </li>
+        </ul>
       </div>
     </div>
   );
