@@ -9,12 +9,20 @@ import {
   clearChat,
   deleteMessage,
   removeContact,
+  getLockedChatsState,
+  setChatLockPasskey,
+  verifyChatLockPasskey,
+  toggleLockChat,
 } from "../controllers/message.controller.js";
 
 const router = express.Router();
 const validId = validateObjectId();
 
 router.get("/users", protectRoute, getUsersForSidebar);
+router.get("/locked-chats", protectRoute, getLockedChatsState);
+router.post("/locked-chats/passkey", protectRoute, setChatLockPasskey);
+router.post("/locked-chats/verify", protectRoute, verifyChatLockPasskey);
+router.post("/locked-chats/toggle/:id", protectRoute, validId, toggleLockChat);
 router.post("/add-contact", protectRoute, addContactByCode);
 router.delete("/contact/:id", protectRoute, validId, removeContact);
 router.delete("/clear/:id", protectRoute, validId, clearChat);

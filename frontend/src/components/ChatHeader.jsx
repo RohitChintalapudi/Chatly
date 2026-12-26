@@ -1,17 +1,34 @@
 import { useState, useRef, useEffect } from "react";
-import { X, ArrowLeft, MoreVertical, Trash2, UserMinus, AlertTriangle, Loader2 } from "lucide-react";
+import { X, ArrowLeft, MoreVertical, Trash2, UserMinus, AlertTriangle, Loader2, Lock, Unlock, KeyRound } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 
 const ChatHeader = () => {
-  const { selectedUser, setSelectedUser, clearChat, removeContact, isClearingChat, isRemovingContact } = useChatStore();
+  const {
+    selectedUser,
+    setSelectedUser,
+    clearChat,
+    removeContact,
+    isClearingChat,
+    isRemovingContact,
+    lockedChatIds,
+    hasChatLockPasskey,
+    isLockActionLoading,
+    setChatLockPasskey,
+    toggleLockChat,
+    lockChatsView,
+  } = useChatStore();
   const { onlineUsers } = useAuthStore();
 
   const [showMenu, setShowMenu] = useState(false);
   const [showClearModal, setShowClearModal] = useState(false);
   const [showRemoveModal, setShowRemoveModal] = useState(false);
+  const [showPasskeySetup, setShowPasskeySetup] = useState(false);
+  const [passkeyInput, setPasskeyInput] = useState("");
   const [deleteHistoryOnRemove, setDeleteHistoryOnRemove] = useState(true);
   const menuRef = useRef(null);
+
+  const isCurrentChatLocked = Boolean(selectedUser?._id && (lockedChatIds || []).includes(selectedUser._id));
 
   // Close menu when clicking outside
   useEffect(() => {
@@ -103,6 +120,51 @@ const ChatHeader = () => {
 
                   <button
                     type="button"
+                    onClick={async () => {
+                      setShowMenu(false);
+                      if (!selectedUser?._id) return;
+                      if (!hasChatLockPasskey) {
+                        setPasskeyInput("");
+                        setShowPasskeySetup(true);
+                        return;
+                      }
+                      const res = await toggleLockChat(selectedUser._id);
+                      if (res?.needsPasskey) {
+                        setPasskeyInput("");
+                        setShowPasskeySetup(true);
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-bold text-[var(--primary-text)] hover:bg-[var(--accent)]/15 flex items-center gap-2.5 transition-colors cursor-pointer"
+                  >
+                    {isCurrentChatLocked ? (
+                      <>
+                        <Unlock className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <span>Unlock Chat</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
+                        <span>Lock Chat</span>
+                      </>
+                    )}
+                  </button>
+
+                  {isCurrentChatLocked && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMenu(false);
+                        lockChatsView();
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-bold text-[var(--primary-text)] hover:bg-[var(--accent)]/15 flex items-center gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span>Lock Folder Again</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
                     onClick={() => {
                       setShowMenu(false);
                       setShowClearModal(true);
@@ -140,6 +202,67 @@ const ChatHeader = () => {
           </div>
         </div>
       </div>
+
+      {/* One-time Passkey Setup Modal */}
+      {showPasskeySetup && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await setChatLockPasskey(passkeyInput.trim());
+              if (!ok) return;
+              setShowPasskeySetup(false);
+              setPasskeyInput("");
+              if (selectedUser?._id) {
+                await toggleLockChat(selectedUser._id);
+              }
+            }}
+            className="bg-[var(--surface)] border-2 border-[var(--line)] rounded-2xl p-6 max-w-sm w-full shadow-2xl space-y-4 animate-in fade-in zoom-in-95"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/20 border-2 border-[var(--line)] flex items-center justify-center shrink-0">
+                <KeyRound className="w-5 h-5 text-[var(--primary-text)]" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-sm text-[var(--primary-text)]">Set Locked Chats Passkey</h3>
+                <p className="text-xs text-[var(--secondary-text)]">You only need to set this passkey once.</p>
+              </div>
+            </div>
+
+            <input
+              type="password"
+              autoFocus
+              maxLength={20}
+              value={passkeyInput}
+              onChange={(e) => setPasskeyInput(e.target.value)}
+              placeholder="Enter passkey (4+ characters)"
+              className="w-full px-3.5 py-2.5 bg-[var(--surface-muted)] rounded-xl border-2 border-[var(--line)] text-[var(--primary-text)] font-bold text-sm focus:outline-none focus:border-[var(--accent)]"
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPasskeySetup(false);
+                  setPasskeyInput("");
+                }}
+                disabled={isLockActionLoading}
+                className="px-4 py-2 rounded-xl border-2 border-[var(--line)] font-bold text-xs text-[var(--primary-text)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isLockActionLoading || passkeyInput.trim().length < 4}
+                className="px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--primary-text)] font-extrabold text-xs border-2 border-[var(--line)] hover:shadow-[2px_2px_0px_0px_var(--line)] transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {isLockActionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
+                <span>Save &amp; Lock</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Clear Chat Confirmation Modal */}
       {showClearModal && (

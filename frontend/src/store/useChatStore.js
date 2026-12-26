@@ -13,12 +13,103 @@ export const useChatStore = create((set, get) => ({
   isClearingChat: false,
   isRemovingContact: false,
   unreadCounts: {},
+  lockedChatIds: [],
+  hasChatLockPasskey: false,
+  isLockedViewOpen: false,
+  isLockActionLoading: false,
+
+  getLockedChatsState: async () => {
+    try {
+      const res = await axiosInstance.get("/messages/locked-chats");
+      set({
+        hasChatLockPasskey: Boolean(res.data?.hasPasskey),
+        lockedChatIds: Array.isArray(res.data?.lockedChatIds) ? res.data.lockedChatIds : [],
+      });
+    } catch {
+      // Non-blocking: ignore if unauthenticated
+    }
+  },
+
+  setChatLockPasskey: async (passkey) => {
+    set({ isLockActionLoading: true });
+    try {
+      await axiosInstance.post("/messages/locked-chats/passkey", { passkey });
+      set({ hasChatLockPasskey: true });
+      toast.success("Locked Chats passkey set!");
+      return true;
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to set passkey");
+      return false;
+    } finally {
+      set({ isLockActionLoading: false });
+    }
+  },
+
+  verifyChatLockPasskey: async (passkey) => {
+    set({ isLockActionLoading: true });
+    try {
+      await axiosInstance.post("/messages/locked-chats/verify", { passkey });
+      set({ isLockedViewOpen: true });
+      toast.success("Locked Chats unlocked");
+      return true;
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Incorrect passkey");
+      return false;
+    } finally {
+      set({ isLockActionLoading: false });
+    }
+  },
+
+  lockChatsView: () => {
+    const { selectedUser, lockedChatIds } = get();
+    const updates = { isLockedViewOpen: false };
+    if (selectedUser && lockedChatIds.includes(selectedUser._id)) {
+      updates.selectedUser = null;
+      updates.messages = [];
+    }
+    set(updates);
+    toast.success("Locked Chats secured");
+  },
+
+  toggleLockChat: async (userId) => {
+    set({ isLockActionLoading: true });
+    try {
+      const res = await axiosInstance.post(`/messages/locked-chats/toggle/${userId}`);
+      const updatedIds = Array.isArray(res.data?.lockedChatIds) ? res.data.lockedChatIds : [];
+      const isLocked = Boolean(res.data?.isLocked);
+      const { selectedUser } = get();
+      const updates = { lockedChatIds: updatedIds };
+
+      if (isLocked && selectedUser?._id === userId) {
+        updates.selectedUser = null;
+        updates.messages = [];
+      }
+      if (updatedIds.length === 0) {
+        updates.isLockedViewOpen = false;
+      }
+
+      set(updates);
+      toast.success(isLocked ? "Chat locked" : "Chat unlocked");
+      return { ok: true, isLocked };
+    } catch (error) {
+      const needsPasskey = Boolean(error.response?.data?.needsPasskey);
+      if (!needsPasskey) {
+        toast.error(error.response?.data?.message || "Failed to update chat lock");
+      }
+      return { ok: false, needsPasskey };
+    } finally {
+      set({ isLockActionLoading: false });
+    }
+  },
 
   getUsers: async () => {
     set({ isUsersLoading: true });
     try {
-      const res = await axiosInstance.get("/messages/users");
-      set({ users: Array.isArray(res.data) ? res.data : [] });
+      const [usersRes] = await Promise.all([
+        axiosInstance.get("/messages/users"),
+        get().getLockedChatsState(),
+      ]);
+      set({ users: Array.isArray(usersRes.data) ? usersRes.data : [] });
     } catch (error) {
       const msg = error.response?.data?.message || "Failed to load contacts";
       toast.error(msg);
@@ -89,7 +180,10 @@ export const useChatStore = create((set, get) => ({
 
       const currentUsers = get().users || [];
       const updatedUsers = currentUsers.filter((u) => u._id !== userId);
-      set({ users: updatedUsers });
+      set({
+        users: updatedUsers,
+        lockedChatIds: (get().lockedChatIds || []).filter((id) => id !== userId),
+      });
 
       if (get().selectedUser?._id === userId) {
         set({ selectedUser: null, messages: [] });

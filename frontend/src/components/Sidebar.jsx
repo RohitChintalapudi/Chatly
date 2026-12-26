@@ -14,6 +14,9 @@ import {
   Trash2,
   UserMinus,
   AlertTriangle,
+  Lock,
+  Unlock,
+  KeyRound,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { SkeletonReveal } from "./spectrumui/skeleton-reveal";
@@ -33,6 +36,14 @@ const Sidebar = () => {
     removeContact,
     clearChat,
     isRemovingContact,
+    lockedChatIds,
+    hasChatLockPasskey,
+    isLockedViewOpen,
+    isLockActionLoading,
+    setChatLockPasskey,
+    verifyChatLockPasskey,
+    lockChatsView,
+    toggleLockChat,
   } = useChatStore();
   const { authUser, onlineUsers } = useAuthStore();
   const [showOnlineOnly, setShowOnlineOnly] = useState(false);
@@ -44,6 +55,9 @@ const Sidebar = () => {
   const [contactToManage, setContactToManage] = useState(null);
   const [manageAction, setManageAction] = useState(null); // 'remove' | 'clear'
   const [deleteHistoryOnRemove, setDeleteHistoryOnRemove] = useState(true);
+  const [passkeyModalMode, setPasskeyModalMode] = useState(null); // null | 'setup' | 'unlock'
+  const [passkeyInput, setPasskeyInput] = useState("");
+  const [pendingLockUserId, setPendingLockUserId] = useState(null);
   const menuContainerRef = useRef(null);
 
   useEffect(() => {
@@ -117,11 +131,60 @@ const Sidebar = () => {
     }
   };
 
+  const handleToggleLock = async (userId) => {
+    setActiveMenuId(null);
+    if (!hasChatLockPasskey) {
+      setPendingLockUserId(userId);
+      setPasskeyInput("");
+      setPasskeyModalMode("setup");
+      return;
+    }
+    const res = await toggleLockChat(userId);
+    if (res?.needsPasskey) {
+      setPendingLockUserId(userId);
+      setPasskeyInput("");
+      setPasskeyModalMode("setup");
+    }
+  };
+
+  const handlePasskeySubmit = async (e) => {
+    e.preventDefault();
+    const clean = passkeyInput.trim();
+    if (clean.length < 4) {
+      toast.error("Passkey must be at least 4 characters");
+      return;
+    }
+
+    if (passkeyModalMode === "setup") {
+      const ok = await setChatLockPasskey(clean);
+      if (!ok) return;
+      const targetId = pendingLockUserId;
+      setPasskeyModalMode(null);
+      setPasskeyInput("");
+      setPendingLockUserId(null);
+      if (targetId) {
+        await toggleLockChat(targetId);
+      }
+    } else if (passkeyModalMode === "unlock") {
+      const ok = await verifyChatLockPasskey(clean);
+      if (ok) {
+        setPasskeyModalMode(null);
+        setPasskeyInput("");
+      }
+    }
+  };
+
   const filteredUsers = Array.isArray(users)
     ? showOnlineOnly
       ? users.filter((user) => onlineUsers.includes(user._id))
       : users
     : [];
+
+  const lockedIdSet = new Set(lockedChatIds || []);
+  const lockedUsers = filteredUsers.filter((u) => lockedIdSet.has(u._id));
+  const unlockedUsers = filteredUsers.filter((u) => !lockedIdSet.has(u._id));
+  const lockedUnreadCount = lockedUsers.reduce((sum, u) => sum + (unreadCounts[u._id] || 0), 0);
+  const displayedUsers = isLockedViewOpen ? lockedUsers : unlockedUsers;
 
   return (
     <>
@@ -246,7 +309,56 @@ const Sidebar = () => {
               </div>
             }
           >
-          {filteredUsers.map((user) => (
+          {lockedUsers.length > 0 && (
+            <div className="mx-2 mb-2 rounded-xl border-2 border-[var(--line)] bg-[var(--surface-muted)] overflow-hidden">
+              {!isLockedViewOpen ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasskeyInput("");
+                    setPasskeyModalMode("unlock");
+                  }}
+                  className="w-full px-3 py-2.5 flex items-center justify-between hover:bg-[var(--accent)]/15 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-[var(--accent)] border-2 border-[var(--line)] flex items-center justify-center shrink-0">
+                      <Lock className="w-4 h-4 text-[var(--primary-text)]" />
+                    </div>
+                    <div className="text-left">
+                      <div className="text-xs font-extrabold text-[var(--primary-text)]">Locked Chats</div>
+                      <div className="text-[10px] font-semibold text-[var(--secondary-text)]">
+                        {lockedUsers.length} {lockedUsers.length === 1 ? "chat" : "chats"} hidden &bull; Tap to unlock
+                      </div>
+                    </div>
+                  </div>
+                  {lockedUnreadCount > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-extrabold">
+                      {lockedUnreadCount > 99 ? "99+" : lockedUnreadCount}
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <div className="px-3 py-2 flex items-center justify-between bg-[var(--accent)]/15">
+                  <div className="flex items-center gap-2">
+                    <Unlock className="w-4 h-4 text-[var(--primary-text)]" />
+                    <span className="text-xs font-extrabold text-[var(--primary-text)]">
+                      Locked Chats ({lockedUsers.length})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={lockChatsView}
+                    className="px-2.5 py-1 rounded-lg border-2 border-[var(--line)] bg-[var(--surface)] text-[10px] font-extrabold text-[var(--primary-text)] hover:bg-[var(--accent)] transition-colors cursor-pointer flex items-center gap-1"
+                  >
+                    <Lock className="w-3 h-3" />
+                    <span>Lock Again</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {displayedUsers.map((user) => (
             <div
               key={user._id}
               className={`relative group flex items-center justify-between transition-all duration-200 hover:bg-[var(--accent)]/10 ${
@@ -314,6 +426,26 @@ const Sidebar = () => {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
+                        handleToggleLock(user._id);
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-bold text-[var(--primary-text)] hover:bg-[var(--accent)]/15 flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      {lockedIdSet.has(user._id) ? (
+                        <>
+                          <Unlock className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>Unlock Chat</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="w-3.5 h-3.5 text-[var(--primary-text)]" />
+                          <span>Lock Chat</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
                         setContactToManage(user);
                         setManageAction("clear");
                         setActiveMenuId(null);
@@ -342,24 +474,89 @@ const Sidebar = () => {
             </div>
           ))}
 
-          {filteredUsers.length === 0 && (
+          {displayedUsers.length === 0 && (
             <div className="text-center py-8 px-4 space-y-2">
               <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/15 border-2 border-[var(--line)] flex items-center justify-center mx-auto text-[var(--primary-text)]">
                 <ShieldCheck className="w-5 h-5 text-[var(--accent)]" />
               </div>
               <h4 className="text-xs font-extrabold text-[var(--primary-text)]">
-                {showOnlineOnly ? "No contacts online" : "No saved contacts yet"}
+                {showOnlineOnly
+                  ? "No contacts online"
+                  : lockedUsers.length > 0 && !isLockedViewOpen
+                    ? "All chats are locked"
+                    : "No saved contacts yet"}
               </h4>
               <p className="text-[11px] text-[var(--secondary-text)] font-medium max-w-[200px] mx-auto leading-relaxed">
                 {showOnlineOnly
                   ? "None of your added contacts are currently active."
-                  : "Enter a friend's 6-digit code above or share your code to start private chats."}
+                  : lockedUsers.length > 0 && !isLockedViewOpen
+                    ? "Tap Locked Chats above and enter your passkey to view them."
+                    : "Enter a friend's 6-digit code above or share your code to start private chats."}
               </p>
             </div>
           )}
           </SkeletonReveal>
         </div>
       </aside>
+
+      {/* Passkey Setup / Unlock Modal */}
+      {passkeyModalMode && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handlePasskeySubmit}
+            className="bg-[var(--surface)] border-2 border-[var(--line)] rounded-2xl p-6 max-w-sm w-full shadow-2xl space-y-4 animate-in fade-in zoom-in-95"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/20 border-2 border-[var(--line)] flex items-center justify-center shrink-0">
+                <KeyRound className="w-5 h-5 text-[var(--primary-text)]" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-sm text-[var(--primary-text)]">
+                  {passkeyModalMode === "setup" ? "Set Locked Chats Passkey" : "Unlock Locked Chats"}
+                </h3>
+                <p className="text-xs text-[var(--secondary-text)]">
+                  {passkeyModalMode === "setup"
+                    ? "You only need to set this passkey once."
+                    : "Enter your passkey to view locked chats."}
+                </p>
+              </div>
+            </div>
+
+            <input
+              type="password"
+              autoFocus
+              maxLength={20}
+              value={passkeyInput}
+              onChange={(e) => setPasskeyInput(e.target.value)}
+              placeholder="Enter passkey (4+ characters)"
+              className="w-full px-3.5 py-2.5 bg-[var(--surface-muted)] rounded-xl border-2 border-[var(--line)] text-[var(--primary-text)] font-bold text-sm focus:outline-none focus:border-[var(--accent)]"
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPasskeyModalMode(null);
+                  setPasskeyInput("");
+                  setPendingLockUserId(null);
+                }}
+                disabled={isLockActionLoading}
+                className="px-4 py-2 rounded-xl border-2 border-[var(--line)] font-bold text-xs text-[var(--primary-text)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isLockActionLoading || passkeyInput.trim().length < 4}
+                className="px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--primary-text)] font-extrabold text-xs border-2 border-[var(--line)] hover:shadow-[2px_2px_0px_0px_var(--line)] transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {isLockActionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
+                <span>{passkeyModalMode === "setup" ? "Save & Lock" : "Unlock"}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Confirmation Modal (from Sidebar) */}
       {contactToManage && (

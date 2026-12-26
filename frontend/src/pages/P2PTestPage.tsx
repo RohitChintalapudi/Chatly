@@ -15,7 +15,10 @@ import {
   Upload, 
   KeyRound, 
   ArrowRight,
-  ShieldCheck
+  ShieldCheck,
+  Info,
+  Zap,
+  X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -36,6 +39,7 @@ export const P2PTestPage: React.FC = () => {
   const [shareCode, setShareCode] = useState<string>("");
   const [enteredCode, setEnteredCode] = useState<string>("");
   const [copied, setCopied] = useState(false);
+  const [showGuidelines, setShowGuidelines] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -198,13 +202,21 @@ export const P2PTestPage: React.FC = () => {
   return (
     <div className="pt-32 xl:pt-24 px-6 pb-6 max-w-lg mx-auto min-h-[calc(100vh-6rem)] flex flex-col justify-start">
       {/* Page Header */}
-      <div className="text-center mb-8">
+      <div className="text-center mb-6">
         <h1 className="text-2xl font-black text-[var(--primary-text)] tracking-tight">
           Secure P2P File Share
         </h1>
         <p className="text-xs text-[var(--secondary-text)] font-semibold mt-1.5 leading-relaxed">
           Share files directly between browsers. Encrypted, private, and fast. No file data ever touches our servers.
         </p>
+        <button
+          type="button"
+          onClick={() => setShowGuidelines(true)}
+          className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-[var(--line)] bg-[var(--surface-muted)] hover:bg-[var(--surface)] text-[11px] font-extrabold text-[var(--primary-text)] shadow-[2px_2px_0px_0px_var(--line)] hover:-translate-y-0.5 transition-all cursor-pointer"
+        >
+          <Info size={13} className="text-[var(--accent)]" />
+          <span>View Guidelines</span>
+        </button>
       </div>
 
       {/* Tabs Menu */}
@@ -254,7 +266,9 @@ export const P2PTestPage: React.FC = () => {
                   <Upload size={22} />
                 </div>
                 <span className="text-xs font-extrabold text-[var(--primary-text)]">Choose file to share</span>
-                <span className="text-[10px] text-[var(--secondary-text)] font-semibold mt-1">Accepts any format under 1GB</span>
+                <span className="text-[10px] text-[var(--secondary-text)] font-semibold mt-1">
+                  Recommended under 100 MB for fastest speed &bull; Max 1 GB
+                </span>
               </div>
             )}
 
@@ -270,6 +284,11 @@ export const P2PTestPage: React.FC = () => {
                 <span className="text-[10px] text-[var(--secondary-text)] font-bold mt-1">
                   {formatSize(store.metadata.size)} • {getFileTypeInfo(store.metadata.type, store.metadata.name).label}
                 </span>
+                {store.metadata.size > 100 * 1024 * 1024 && (
+                  <div className="mt-2.5 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                    Large file (&gt;100 MB) — keep both tabs open until complete for best reliability.
+                  </div>
+                )}
 
                 <div className="flex gap-3 w-full mt-6">
                   <button
@@ -385,6 +404,75 @@ export const P2PTestPage: React.FC = () => {
           <span className="text-[var(--primary-text)] font-extrabold">Peer-to-Peer Encryption:</span> Once codes are matched, connections are negotiated directly between browsers. Your file does not upload to any cloud storage, which ensures 100% security, zero bandwidth caps, and fast transfer speed.
         </div>
       </div>
+
+      {/* Guidelines Popup Modal */}
+      {showGuidelines && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowGuidelines(false)}
+        >
+          <div
+            className="bg-[var(--surface)] border-2 border-[var(--line)] rounded-2xl p-6 max-w-md w-full shadow-[6px_6px_0px_0px_var(--line)] space-y-4 animate-in fade-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[var(--accent)]/20 border-2 border-[var(--line)] flex items-center justify-center">
+                  <Info className="w-4 h-4 text-[var(--primary-text)]" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-[var(--primary-text)]">Media &amp; Transfer Guidelines</h3>
+                  <p className="text-[11px] text-[var(--secondary-text)] font-semibold">
+                    Tips for fast &amp; reliable P2P sharing
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGuidelines(false)}
+                className="w-8 h-8 rounded-lg border-2 border-[var(--line)] bg-[var(--surface-muted)] flex items-center justify-center hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
+                title="Close"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <ul className="space-y-2.5 text-xs text-[var(--secondary-text)] font-semibold leading-relaxed bg-[var(--surface-muted)] p-4 rounded-xl border border-[var(--line)]/20">
+              <li className="flex items-start gap-2.5">
+                <Zap className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-[var(--primary-text)]">Small Files Recommended:</strong> Keep files under{" "}
+                  <strong className="text-[var(--primary-text)]">50–100 MB</strong> for fastest speed &amp; highest
+                  reliability (max supported limit: <strong className="text-[var(--primary-text)]">1 GB</strong>).
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <FileText className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-[var(--primary-text)]">Accepted Media:</strong> Images (PNG, JPG, WebP, GIF),
+                  Video (MP4, WebM, MOV), Audio (MP3, WAV, M4A), Docs (PDF, DOCX, TXT), Archives (ZIP, RAR, 7Z), &amp;
+                  Code files.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-[var(--primary-text)]">Stay Connected:</strong> Both sender and receiver must
+                  keep their browser tabs open until complete; every 64 KB chunk is verified with CRC32.
+                </span>
+              </li>
+            </ul>
+
+            <button
+              type="button"
+              onClick={() => setShowGuidelines(false)}
+              className="w-full py-2.5 rounded-xl border-2 border-[var(--line)] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black font-extrabold text-xs shadow-[2px_2px_0px_0px_var(--line)] cursor-pointer transition-all"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
