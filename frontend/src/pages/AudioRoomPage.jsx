@@ -6,9 +6,9 @@ import { ActionSwapCascadeButton } from "../components/ActionSwap";
 import { Mic, MicOff, Share2, LogOut, Copy, Check, Users, Sparkles, Volume2, Settings, Crown, Lock } from "lucide-react";
 import toast from "react-hot-toast";
 
-const STUN_SERVERS = {
-  iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-};
+import { getIceServers } from "../lib/webrtc";
+
+const STUN_SERVERS = getIceServers();
 
 const AudioRoomPage = () => {
   const { roomId } = useParams();

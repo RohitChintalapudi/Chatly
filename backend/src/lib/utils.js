@@ -6,11 +6,12 @@ export const generateToken = (userId, req, res) => {
   });
 
   const isSecure = req.secure || req.headers["x-forwarded-proto"] === "https";
+  const isCrossOrigin = process.env.CROSS_ORIGIN_COOKIES === "true";
 
   res.cookie("jwt", token, {
     maxAge: 7 * 24 * 60 * 60 * 1000, // MS
     httpOnly: true, // prevent XSS attacks cross-site scripting attacks
-    sameSite: isSecure ? "none" : "lax", // CSRF attacks cross-site request forgery attacks
+    sameSite: isCrossOrigin && isSecure ? "none" : "lax", // CSRF protection
     secure: isSecure,
     path: "/",
   });
