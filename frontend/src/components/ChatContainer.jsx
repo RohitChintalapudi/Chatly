@@ -7,7 +7,7 @@ import AudioMessageBubble from "./AudioMessageBubble";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
 import { formatMessageTime } from "../lib/utils";
-import { Trash2, MessageSquare } from "lucide-react";
+import { Trash2, MessageSquare, Lock } from "lucide-react";
 
 import { SkeletonReveal } from "./spectrumui/skeleton-reveal";
 
@@ -67,8 +67,11 @@ const ChatContainer = () => {
                   />
                   <div className="group/bubble relative">
                     <div className={`flex items-center gap-1.5 mb-1 px-1 ${isSender ? "justify-end" : "justify-start"}`}>
-                      <span className="text-[10px] text-[var(--secondary-text)] font-semibold">
+                      <span className="text-[10px] text-[var(--secondary-text)] font-semibold flex items-center gap-1">
                         {formatMessageTime(message.createdAt)}
+                        {message.isEncrypted && (
+                          <Lock className="w-2.5 h-2.5 text-emerald-500" title="End-to-end encrypted" />
+                        )}
                       </span>
                       {/* Delete Individual Message Button */}
                       <button

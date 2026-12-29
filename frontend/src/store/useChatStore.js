@@ -2,6 +2,7 @@ import { create } from "zustand";
 import toast from "react-hot-toast";
 import { axiosInstance } from "../lib/axios";
 import { useAuthStore } from "./useAuthStore";
+import { encryptMessageText, decryptMessageText } from "../lib/e2ee";
 
 export const useChatStore = create((set, get) => ({
   messages: [],
@@ -204,7 +205,25 @@ export const useChatStore = create((set, get) => ({
     set({ isMessagesLoading: true });
     try {
       const res = await axiosInstance.get(`/messages/${userId}`);
-      set({ messages: Array.isArray(res.data) ? res.data : [] });
+      const rawMessages = Array.isArray(res.data) ? res.data : [];
+      const myUserId = useAuthStore.getState().authUser?._id;
+      const peer =
+        get().selectedUser?._id === userId
+          ? get().selectedUser
+          : (get().users || []).find((u) => u._id === userId);
+      const peerPublicKey = peer?.publicKey;
+
+      const decryptedMessages = await Promise.all(
+        rawMessages.map(async (msg) => {
+          if (msg.isEncrypted && msg.iv && msg.text) {
+            const plain = await decryptMessageText(msg.text, msg.iv, myUserId, peerPublicKey);
+            return { ...msg, text: plain };
+          }
+          return msg;
+        })
+      );
+
+      set({ messages: decryptedMessages });
     } catch (error) {
       const msg = error.response?.data?.message || "Failed to load messages";
       toast.error(msg);
@@ -216,9 +235,24 @@ export const useChatStore = create((set, get) => ({
 
   sendMessage: async (messageData) => {
     const { selectedUser, messages } = get();
+    const myUserId = useAuthStore.getState().authUser?._id;
     try {
-      const res = await axiosInstance.post(`/messages/send/${selectedUser._id}`, messageData);
-      set({ messages: [...(messages || []), res.data] });
+      let payload = messageData;
+      const originalText = messageData?.text;
+
+      if (originalText && selectedUser?.publicKey && myUserId) {
+        const encrypted = await encryptMessageText(originalText, myUserId, selectedUser.publicKey);
+        if (encrypted) {
+          payload = { ...messageData, ...encrypted };
+        }
+      }
+
+      const res = await axiosInstance.post(`/messages/send/${selectedUser._id}`, payload);
+      const savedMsg = res.data?.isEncrypted && originalText
+        ? { ...res.data, text: originalText }
+        : res.data;
+
+      set({ messages: [...(messages || []), savedMsg] });
     } catch (error) {
       const msg = error.response?.data?.message || "Failed to send message";
       toast.error(msg);
@@ -236,12 +270,22 @@ export const useChatStore = create((set, get) => ({
 
     socket.on("newMessage", async (newMessage) => {
       const { selectedUser, unreadCounts, users } = get();
-      const isFromSelected = selectedUser && newMessage.senderId === selectedUser._id;
+      const myUserId = useAuthStore.getState().authUser?._id;
+      const senderId = newMessage.senderId;
+      const senderUser = (users || []).find((u) => u._id === senderId) || newMessage.sender;
+      const peerPublicKey = newMessage.sender?.publicKey || senderUser?.publicKey || selectedUser?.publicKey;
+
+      let processedMessage = newMessage;
+      if (newMessage.isEncrypted && newMessage.iv && newMessage.text) {
+        const plain = await decryptMessageText(newMessage.text, newMessage.iv, myUserId, peerPublicKey);
+        processedMessage = { ...newMessage, text: plain };
+      }
+
+      const isFromSelected = selectedUser && senderId === selectedUser._id;
 
       if (isFromSelected) {
-        set({ messages: [...(get().messages || []), newMessage] });
+        set({ messages: [...(get().messages || []), processedMessage] });
       } else {
-        const senderId = newMessage.senderId;
         const current = unreadCounts[senderId] || 0;
         set({
           unreadCounts: { ...unreadCounts, [senderId]: current + 1 },
@@ -258,19 +302,18 @@ export const useChatStore = create((set, get) => ({
         }
 
         // Show friendly notification toast
-        const senderUser = (get().users || []).find((u) => u._id === senderId) || newMessage.sender;
         const senderName = senderUser?.fullName || "Contact";
-        const preview = newMessage.text
-          ? newMessage.text
-          : newMessage.image
+        const preview = processedMessage.text
+          ? processedMessage.text
+          : processedMessage.image
             ? "Sent an image"
-            : newMessage.audio
+            : processedMessage.audio
               ? "Sent a voice message"
               : "Sent you a message";
 
         toast(`${senderName}: ${preview}`, {
           icon: "💬",
-          id: `msg-${newMessage._id || Date.now()}`,
+          id: `msg-${processedMessage._id || Date.now()}`,
           duration: 4000,
         });
       }

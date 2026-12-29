@@ -100,13 +100,18 @@ export const getMessages = async (req, res) => {
 
 export const sendMessage = async (req, res) => {
   try {
-    const { text, image, audio } = req.body;
+    const { text, image, audio, iv, isEncrypted } = req.body;
     const { id: receiverId } = req.params;
     const senderId = req.user._id;
 
     const cleanText = typeof text === "string" ? text.trim() : "";
-    if (cleanText.length > 5000) {
-      return res.status(400).json({ message: "Message text cannot exceed 5000 characters" });
+    const encryptedFlag = Boolean(isEncrypted);
+    const cleanIv = typeof iv === "string" ? iv.trim() : "";
+    if (cleanText.length > 10000) {
+      return res.status(400).json({ message: "Message text cannot exceed 10000 characters" });
+    }
+    if (encryptedFlag && cleanText && !cleanIv) {
+      return res.status(400).json({ message: "Initialization vector is required for encrypted messages" });
     }
     if (image && (typeof image !== "string" || !image.startsWith("data:image/"))) {
       return res.status(400).json({ message: "Invalid image format" });
@@ -150,6 +155,8 @@ export const sendMessage = async (req, res) => {
       senderId,
       receiverId,
       text: cleanText || undefined,
+      iv: encryptedFlag && cleanText ? cleanIv : "",
+      isEncrypted: encryptedFlag && Boolean(cleanText),
       image: imageUrl,
       audio: audioUrl,
     });
@@ -160,7 +167,7 @@ export const sendMessage = async (req, res) => {
     await User.findByIdAndUpdate(senderId, { $addToSet: { contacts: receiverId } });
     await User.findByIdAndUpdate(receiverId, { $addToSet: { contacts: senderId } });
 
-    const sender = await User.findById(senderId).select("fullName profilePic chatCode");
+    const sender = await User.findById(senderId).select("fullName profilePic chatCode publicKey");
 
     const receiverSocketId = getReceiverSocketId(receiverId);
     if (receiverSocketId) {

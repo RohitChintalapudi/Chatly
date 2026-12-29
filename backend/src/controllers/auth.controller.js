@@ -214,3 +214,23 @@ export const changePassword = async (req, res) => {
     res.status(500).json({ message: "Internal Server Error" });
   }
 };
+
+export const updatePublicKey = async (req, res) => {
+  try {
+    const { publicKey } = req.body;
+    if (typeof publicKey !== "string" || !publicKey.trim() || publicKey.length > 2000) {
+      return res.status(400).json({ message: "Invalid public key" });
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      req.user._id,
+      { publicKey: publicKey.trim() },
+      { new: true }
+    );
+
+    res.status(200).json({ publicKey: updated.publicKey });
+  } catch (error) {
+    console.log("Error in updatePublicKey controller:", error.message);
+    res.status(500).json({ message: "Internal Server Error" });
+  }
+};
