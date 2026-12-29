@@ -14,7 +14,7 @@ export const getUsersForSidebar = async (req, res) => {
     res.status(200).json(currentUser?.contacts || []);
   } catch (error) {
     console.error("Error in getUsersForSidebar: ", error.message);
-    res.status(500).json({ error: "Internal server error" });
+    res.status(500).json({ message: "Internal server error" });
   }
 };
 
@@ -76,26 +76,57 @@ export const getMessages = async (req, res) => {
   try {
     const { id: userToChatId } = req.params;
     const myId = req.user._id;
+    const requestedLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(Math.max(requestedLimit, 1), 200)
+      : 100;
 
     const messages = await Message.find({
       $or: [
         { senderId: myId, receiverId: userToChatId },
         { senderId: userToChatId, receiverId: myId },
       ],
-    });
+    })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
 
-    res.status(200).json(messages);
+    res.status(200).json(messages.reverse());
   } catch (error) {
     console.log("Error in getMessages controller: ", error.message);
-    res.status(500).json({ error: "Internal server error" });
+    res.status(500).json({ message: "Internal server error" });
   }
 };
 
 export const sendMessage = async (req, res) => {
   try {
-    const { text, image, audio } = req.body;
+    const { text, image, audio, iv, isEncrypted } = req.body;
     const { id: receiverId } = req.params;
     const senderId = req.user._id;
+
+    const cleanText = typeof text === "string" ? text.trim() : "";
+    const encryptedFlag = Boolean(isEncrypted);
+    const cleanIv = typeof iv === "string" ? iv.trim() : "";
+    if (cleanText.length > 10000) {
+      return res.status(400).json({ message: "Message text cannot exceed 10000 characters" });
+    }
+    if (encryptedFlag && cleanText && !cleanIv) {
+      return res.status(400).json({ message: "Initialization vector is required for encrypted messages" });
+    }
+    if (image && (typeof image !== "string" || !image.startsWith("data:image/"))) {
+      return res.status(400).json({ message: "Invalid image format" });
+    }
+    if (audio && (typeof audio !== "string" || !audio.startsWith("data:audio/"))) {
+      return res.status(400).json({ message: "Invalid audio format" });
+    }
+    if (!cleanText && !image && !audio) {
+      return res.status(400).json({ message: "Message content cannot be empty" });
+    }
+
+    const receiverExists = await User.exists({ _id: receiverId });
+    if (!receiverExists) {
+      return res.status(404).json({ message: "Recipient not found" });
+    }
 
     let imageUrl;
     if (image) {
@@ -112,6 +143,9 @@ export const sendMessage = async (req, res) => {
         });
         audioUrl = uploadResponse.secure_url;
       } catch (err) {
+        if (audio.length > 512 * 1024) {
+          return res.status(502).json({ message: "Audio upload failed; please try a shorter recording" });
+        }
         console.error("Cloudinary audio upload notice (fallback to Data URL):", err.message);
         audioUrl = audio;
       }
@@ -120,7 +154,9 @@ export const sendMessage = async (req, res) => {
     const newMessage = new Message({
       senderId,
       receiverId,
-      text,
+      text: cleanText || undefined,
+      iv: encryptedFlag && cleanText ? cleanIv : "",
+      isEncrypted: encryptedFlag && Boolean(cleanText),
       image: imageUrl,
       audio: audioUrl,
     });
@@ -131,7 +167,7 @@ export const sendMessage = async (req, res) => {
     await User.findByIdAndUpdate(senderId, { $addToSet: { contacts: receiverId } });
     await User.findByIdAndUpdate(receiverId, { $addToSet: { contacts: senderId } });
 
-    const sender = await User.findById(senderId).select("fullName profilePic chatCode");
+    const sender = await User.findById(senderId).select("fullName profilePic chatCode publicKey");
 
     const receiverSocketId = getReceiverSocketId(receiverId);
     if (receiverSocketId) {
@@ -144,7 +180,7 @@ export const sendMessage = async (req, res) => {
     res.status(201).json(newMessage);
   } catch (error) {
     console.log("Error in sendMessage controller: ", error.message);
-    res.status(500).json({ error: "Internal server error" });
+    res.status(500).json({ message: "Internal server error" });
   }
 };
 
@@ -253,7 +289,7 @@ export const removeContact = async (req, res) => {
 
 export const getLockedChatsState = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select("chatLockPasskey lockedChats");
+    const user = await User.findById(req.user._id).select("+chatLockPasskey +lockedChats");
     res.status(200).json({
       hasPasskey: Boolean(user?.chatLockPasskey),
       lockedChatIds: (user?.lockedChats || []).map((id) => id.toString()),
@@ -272,7 +308,7 @@ export const setChatLockPasskey = async (req, res) => {
       return res.status(400).json({ message: "Passkey must be 4 to 20 characters" });
     }
 
-    const user = await User.findById(req.user._id).select("chatLockPasskey");
+    const user = await User.findById(req.user._id).select("+chatLockPasskey");
     if (user?.chatLockPasskey) {
       return res.status(400).json({ message: "Passkey is already set" });
     }
@@ -292,7 +328,7 @@ export const verifyChatLockPasskey = async (req, res) => {
   try {
     const { passkey } = req.body;
     const cleanPasskey = typeof passkey === "string" ? passkey.trim() : "";
-    const user = await User.findById(req.user._id).select("chatLockPasskey");
+    const user = await User.findById(req.user._id).select("+chatLockPasskey");
 
     if (!user?.chatLockPasskey) {
       return res.status(400).json({ message: "No passkey set yet", needsPasskey: true });
@@ -314,7 +350,7 @@ export const toggleLockChat = async (req, res) => {
   try {
     const { id: targetUserId } = req.params;
     const loggedInUserId = req.user._id;
-    const user = await User.findById(loggedInUserId).select("chatLockPasskey lockedChats");
+    const user = await User.findById(loggedInUserId).select("+chatLockPasskey +lockedChats");
 
     if (!user?.chatLockPasskey) {
       return res.status(400).json({ message: "Please set a passkey first", needsPasskey: true });
@@ -330,7 +366,7 @@ export const toggleLockChat = async (req, res) => {
         ? { $pull: { lockedChats: targetUserId } }
         : { $addToSet: { lockedChats: targetUserId } },
       { new: true }
-    ).select("lockedChats");
+    ).select("+lockedChats");
 
     res.status(200).json({
       isLocked: !isCurrentlyLocked,

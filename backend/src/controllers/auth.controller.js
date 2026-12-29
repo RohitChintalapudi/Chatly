@@ -32,11 +32,11 @@ export const signup = async (req, res) => {
       return res.status(400).json({ message: "Please provide a valid email address" });
     }
 
-    if (password.length < 6) {
-      return res.status(400).json({ message: "Password must be at least 6 characters" });
+    if (typeof password !== "string" || password.length < 8 || password.length > 128) {
+      return res.status(400).json({ message: "Password must be between 8 and 128 characters" });
     }
 
-    const user = await User.findOne({ email: normalizedEmail });
+    const user = await User.findOne({ email: normalizedEmail }).select("+password");
 
     if (user) return res.status(400).json({ message: "Email already exists" });
 
@@ -80,7 +80,7 @@ export const login = async (req, res) => {
       return res.status(400).json({ message: "Email and password are required" });
     }
 
-    const user = await User.findOne({ email: normalizedEmail });
+    const user = await User.findOne({ email: normalizedEmail }).select("+password");
 
     if (!user) {
       return res.status(400).json({ message: "Invalid credentials" });
@@ -115,11 +115,12 @@ export const login = async (req, res) => {
 export const logout = (req, res) => {
   try {
     const isSecure = req.secure || req.headers["x-forwarded-proto"] === "https";
+    const isCrossOrigin = process.env.CROSS_ORIGIN_COOKIES === "true";
     res.cookie("jwt", "", {
       maxAge: 0,
       path: "/",
       httpOnly: true,
-      sameSite: isSecure ? "none" : "lax",
+      sameSite: isCrossOrigin && isSecure ? "none" : "lax",
       secure: isSecure,
     });
     res.status(200).json({ message: "Logged out successfully" });
@@ -137,13 +138,16 @@ export const updateProfile = async (req, res) => {
     const updateData = {};
 
     if (profilePic) {
+      if (typeof profilePic !== "string" || !profilePic.startsWith("data:image/")) {
+        return res.status(400).json({ message: "Invalid profile image format" });
+      }
       const uploadResponse = await cloudinary.uploader.upload(profilePic);
       updateData.profilePic = uploadResponse.secure_url;
     }
 
     if (fullName !== undefined) {
-      if (!fullName || !fullName.trim()) {
-        return res.status(400).json({ message: "Full name cannot be empty" });
+      if (typeof fullName !== "string" || !fullName.trim() || fullName.trim().length > 100) {
+        return res.status(400).json({ message: "Full name must be 1 to 100 characters" });
       }
       updateData.fullName = fullName.trim();
     }
@@ -189,11 +193,11 @@ export const changePassword = async (req, res) => {
       return res.status(400).json({ message: "All fields are required" });
     }
 
-    if (newPassword.length < 6) {
-      return res.status(400).json({ message: "New password must be at least 6 characters" });
+    if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({ message: "New password must be between 8 and 128 characters" });
     }
 
-    const user = await User.findById(userId);
+    const user = await User.findById(userId).select("+password");
     const isPasswordCorrect = await bcrypt.compare(oldPassword, user.password);
 
     if (!isPasswordCorrect) {
@@ -207,6 +211,26 @@ export const changePassword = async (req, res) => {
     res.status(200).json({ message: "Password updated successfully" });
   } catch (error) {
     console.log("Error in changePassword controller:", error.message);
+    res.status(500).json({ message: "Internal Server Error" });
+  }
+};
+
+export const updatePublicKey = async (req, res) => {
+  try {
+    const { publicKey } = req.body;
+    if (typeof publicKey !== "string" || !publicKey.trim() || publicKey.length > 2000) {
+      return res.status(400).json({ message: "Invalid public key" });
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      req.user._id,
+      { publicKey: publicKey.trim() },
+      { new: true }
+    );
+
+    res.status(200).json({ publicKey: updated.publicKey });
+  } catch (error) {
+    console.log("Error in updatePublicKey controller:", error.message);
     res.status(500).json({ message: "Internal Server Error" });
   }
 };

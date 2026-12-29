@@ -1,6 +1,8 @@
 import { Server } from "socket.io";
 import http from "http";
 import express from "express";
+import jwt from "jsonwebtoken";
+import { corsOriginValidator } from "./cors.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -8,14 +10,65 @@ const server = http.createServer(app);
 const io = new Server(server, {
   path: "/socket.io",
   cors: {
-    origin: (origin, callback) => {
-      // Allow all origins dynamically to prevent CORS block issues in production/development
-      callback(null, true);
-    },
+    origin: corsOriginValidator,
     methods: ["GET", "POST"],
     credentials: true,
   },
 });
+
+const MAX_ROOMS = 50;
+const MAX_ROOM_PARTICIPANTS = 12;
+const MAX_SHARE_CODES = 500;
+const SHARE_CODE_TTL_MS = 15 * 60 * 1000;
+
+const parseCookieToken = (cookieHeader = "", name = "jwt") => {
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(";");
+  for (const part of parts) {
+    const [k, ...rest] = part.trim().split("=");
+    if (k === name) {
+      return decodeURIComponent(rest.join("="));
+    }
+  }
+  return null;
+};
+
+io.use((socket, next) => {
+  try {
+    const token = parseCookieToken(socket.handshake.headers?.cookie, "jwt");
+    if (token && process.env.JWT_SECRET) {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      socket.userId = decoded?.userId ? String(decoded.userId) : null;
+      socket.isAuthenticated = Boolean(socket.userId);
+    } else {
+      socket.userId = null;
+      socket.isAuthenticated = false;
+    }
+  } catch {
+    socket.userId = null;
+    socket.isAuthenticated = false;
+  }
+  next();
+});
+
+const socketRateMap = new Map();
+const checkSocketRate = (socketId, event, limit = 15, windowMs = 60000) => {
+  const now = Date.now();
+  const key = `${socketId}:${event}`;
+  const entry = socketRateMap.get(key);
+  if (!entry || now > entry.resetAt) {
+    socketRateMap.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= limit) return false;
+  entry.count += 1;
+  return true;
+};
+
+const sanitizeTitle = (title) => {
+  if (typeof title !== "string" || !title.trim()) return "Live Audio Room";
+  return title.trim().slice(0, 60);
+};
 
 export function getReceiverSocketId(userId) {
   return userSocketMap[userId];
@@ -38,15 +91,21 @@ function getActiveRoomsList() {
     hostId: room.hostId,
     isLocked: !!room.isLocked,
     participantCount: Object.keys(room.participants || {}).length,
-    participants: Object.values(room.participants || {}),
+    participants: Object.values(room.participants || {}).map((p) => ({
+      socketId: p.socketId,
+      name: p.name,
+      avatar: p.avatar,
+      isMuted: p.isMuted,
+    })),
   }));
 }
 
 io.on("connection", (socket) => {
   console.log("A user connected", socket.id);
 
-  const userId = socket.handshake.query.userId;
-  if (userId && userId !== "undefined") {
+  // Only trust verified JWT userId from handshake cookie (never client query params)
+  const userId = socket.isAuthenticated ? socket.userId : null;
+  if (userId) {
     userSocketMap[userId] = socket.id;
     socketUserMap[socket.id] = userId;
   }
@@ -57,13 +116,15 @@ io.on("connection", (socket) => {
   socket.emit("active-rooms-list", getActiveRoomsList());
 
   // Room creation
-  socket.on("create-room", ({ title, roomId, user }) => {
-    if (!roomId) return;
+  socket.on("create-room", ({ title, roomId }) => {
+    if (!roomId || typeof roomId !== "string") return;
+    if (!checkSocketRate(socket.id, "create-room", 10, 60000)) return;
     if (!roomsMap[roomId]) {
+      if (Object.keys(roomsMap).length >= MAX_ROOMS) return;
       roomsMap[roomId] = {
-        roomId,
-        title: title || "Live Audio Room",
-        hostId: user?._id || socket.id,
+        roomId: roomId.slice(0, 64),
+        title: sanitizeTitle(title),
+        hostId: userId || socket.id,
         hostSocketId: socket.id,
         isLocked: false,
         createdAt: new Date(),
@@ -80,39 +141,57 @@ io.on("connection", (socket) => {
 
   // Join audio room
   socket.on("join-room", ({ roomId, user }) => {
-    if (!roomId) return;
+    if (!roomId || typeof roomId !== "string") return;
+    if (!checkSocketRate(socket.id, "join-room", 20, 60000)) return;
 
     // Check if room exists and is locked
     if (roomsMap[roomId] && roomsMap[roomId].isLocked) {
-      const isHost = roomsMap[roomId].hostId === user?._id || roomsMap[roomId].hostId === socket.id;
+      const isHost =
+        (userId && roomsMap[roomId].hostId === userId) ||
+        roomsMap[roomId].hostSocketId === socket.id;
       if (!isHost) {
         socket.emit("room-locked-error", { message: "This audio room is locked by the host." });
         return;
       }
     }
 
+    if (
+      roomsMap[roomId] &&
+      !roomsMap[roomId].participants[socket.id] &&
+      Object.keys(roomsMap[roomId].participants).length >= MAX_ROOM_PARTICIPANTS
+    ) {
+      socket.emit("room-locked-error", {
+        message: `This room is full (max ${MAX_ROOM_PARTICIPANTS} participants).`,
+      });
+      return;
+    }
+
     socket.join(roomId);
 
     if (!roomsMap[roomId]) {
+      if (Object.keys(roomsMap).length >= MAX_ROOMS) return;
       roomsMap[roomId] = {
-        roomId,
+        roomId: roomId.slice(0, 64),
         title: "Live Audio Room",
-        hostId: user?._id || socket.id,
+        hostId: userId || socket.id,
         hostSocketId: socket.id,
         isLocked: false,
         createdAt: new Date(),
         participants: {},
       };
-    } else if (user?._id && roomsMap[roomId].hostId === user._id) {
+    } else if (userId && roomsMap[roomId].hostId === userId) {
       // The host may rejoin from a different tab/device after creating the room.
       roomsMap[roomId].hostSocketId = socket.id;
     }
 
     const participantInfo = {
       socketId: socket.id,
-      userId: user?._id || socket.id,
-      name: user?.fullName || user?.name || "Guest Participant",
-      avatar: user?.profilePic || "/avatar.png",
+      userId: userId || socket.id,
+      name:
+        typeof (user?.fullName || user?.name) === "string"
+          ? (user.fullName || user.name).trim().slice(0, 50)
+          : "Guest Participant",
+      avatar: typeof user?.profilePic === "string" ? user.profilePic : "/avatar.png",
       isMuted: false,
     };
 
@@ -264,20 +343,33 @@ io.on("connection", (socket) => {
 
   // Share Code Handshake Registry
   socket.on("register-share-code", ({ code, transferId, metadata, senderName, senderAvatar }) => {
+    if (!checkSocketRate(socket.id, "register-share-code", 15, 60000)) return;
     if (/^\d{6}$/.test(code) && transferId && metadata) {
+      const now = Date.now();
+      Object.keys(shareCodesMap).forEach((k) => {
+        if (now - (shareCodesMap[k].createdAt || 0) > SHARE_CODE_TTL_MS) {
+          delete shareCodesMap[k];
+        }
+      });
+      if (Object.keys(shareCodesMap).length >= MAX_SHARE_CODES) return;
       shareCodesMap[code] = {
-        senderId: userId,
+        senderId: userId || socket.id,
         socketId: socket.id,
         transferId,
         metadata,
-        senderName,
+        senderName: typeof senderName === "string" ? senderName.slice(0, 50) : "Sender",
         senderAvatar,
+        createdAt: now,
       };
-      console.log(`P2P Registry: Registered code [${code}] for user [${senderName || userId}]`);
+      console.log(`P2P Registry: Registered code [${code}] for user [${senderName || userId || socket.id}]`);
     }
   });
 
   socket.on("resolve-share-code", ({ code, receiverName, receiverAvatar }) => {
+    if (!checkSocketRate(socket.id, "resolve-share-code", 10, 60000)) {
+      socket.emit("share-code-error", { message: "Too many attempts. Please wait a minute." });
+      return;
+    }
     if (!/^\d{6}$/.test(code)) {
       socket.emit("share-code-error", { message: "Share code is invalid or has expired." });
       return;
@@ -316,6 +408,9 @@ io.on("connection", (socket) => {
   socket.on("disconnect", () => {
     console.log("A user disconnected", socket.id);
     delete socketUserMap[socket.id];
+    for (const key of socketRateMap.keys()) {
+      if (key.startsWith(`${socket.id}:`)) socketRateMap.delete(key);
+    }
 
     // Closing one tab must not mark the user offline while another tab/session is alive.
     if (userId && userSocketMap[userId] === socket.id) {

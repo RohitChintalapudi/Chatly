@@ -1,9 +1,9 @@
 import { useAuthStore } from "../store/useAuthStore";
 import { SignalingPayload } from "../types/fileTransfer";
 
-const STUN_SERVERS = {
-  iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-};
+import { getIceServers } from "../lib/webrtc";
+
+const STUN_SERVERS = getIceServers();
 
 export interface WebRTCManagerCallbacks {
   onConnectionStateChange: (state: RTCIceConnectionState) => void;

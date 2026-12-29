@@ -14,9 +14,14 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: true,
-      minlength: 6,
+      minlength: 8,
+      select: false,
     },
     profilePic: {
+      type: String,
+      default: "",
+    },
+    publicKey: {
       type: String,
       default: "",
     },
@@ -34,13 +39,18 @@ const userSchema = new mongoose.Schema(
     chatLockPasskey: {
       type: String,
       default: "",
+      select: false,
     },
-    lockedChats: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-      },
-    ],
+    lockedChats: {
+      type: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+      ],
+      default: [],
+      select: false,
+    },
   },
   { timestamps: true }
 );

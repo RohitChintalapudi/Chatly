@@ -2,6 +2,7 @@ import express from "express";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import cors from "cors";
+import helmet from "helmet";
 
 import path from "path";
 import { fileURLToPath } from "url";
@@ -12,6 +13,7 @@ import authRoutes from "./routes/auth.route.js";
 import messageRoutes from "./routes/message.route.js";
 import contactRoutes from "./routes/contact.route.js";
 import { app, server } from "./lib/socket.js";
+import { corsOriginValidator } from "./lib/cors.js";
 import { notFoundHandler, errorHandler } from "./middleware/error.middleware.js";
 
 dotenv.config();
@@ -30,14 +32,27 @@ if (process.env.NODE_ENV === "production") {
   app.set("trust proxy", 1);
 }
 
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+        imgSrc: ["'self'", "data:", "blob:", "https://res.cloudinary.com"],
+        mediaSrc: ["'self'", "data:", "blob:", "https://res.cloudinary.com"],
+        connectSrc: ["'self'", "ws:", "wss:", "https://res.cloudinary.com"],
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+  })
+);
 app.use(express.json({ limit: "10mb" }));
 app.use(cookieParser());
 app.use(
   cors({
-    origin: (origin, callback) => {
-      // Allow all origins dynamically to prevent CORS block issues in production/development
-      callback(null, true);
-    },
+    origin: corsOriginValidator,
     credentials: true,
   })
 );
